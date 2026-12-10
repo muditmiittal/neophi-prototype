@@ -1,0 +1,342 @@
+/* Library: the sources river, the counts pill, sliding filter tabs and the phone search dock.
+   Tokens only (base.css, glow.css), so both materials follow. Motion is transform-only. */
+
+/* ---- Sources river ---- */
+.river {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 18px;
+  min-width: 0;
+}
+.river-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.river-title {
+  font-size: 1.05rem;
+  font-family: var(--ui);
+  font-weight: 700;
+}
+.river-ctrl {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+.river-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--ink);
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.river-btn:hover {
+  border-color: var(--ink);
+}
+.river-btn[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.river-row {
+  position: relative;
+  overflow: hidden;
+  padding-block: 5px; /* room for the focus ring */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent);
+  scrollbar-width: none;
+}
+.river-row::-webkit-scrollbar {
+  display: none;
+}
+.river-track {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+}
+.river-track.is-moving {
+  animation: river-slide var(--dur, 24s) linear infinite;
+}
+.river-row.is-reverse .river-track.is-moving {
+  animation-direction: reverse;
+}
+@keyframes river-slide {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(var(--shift, 0px));
+  }
+}
+/* Stops: the button, a pointer resting on it, keyboard focus inside it, off screen. */
+.river[data-paused] .river-track,
+.river[data-offscreen] .river-track,
+.river:hover .river-track,
+.river:focus-within .river-track {
+  animation-play-state: paused;
+}
+/* Once it stands still the row can be dragged or swiped sideways. */
+.river[data-paused] .river-row,
+.river:focus-within .river-row,
+.river[data-still] .river-row {
+  overflow-x: auto;
+}
+.river[data-still] .river-row {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .river-track.is-moving {
+    animation: none;
+  }
+  .river-row {
+    overflow-x: auto;
+  }
+}
+.river-set {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px 0 0; /* the trailing gap is part of one period of the loop */
+  margin: 0;
+  list-style: none;
+}
+.river-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 5px 14px 5px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.2s var(--ease);
+}
+.river-chip:hover {
+  border-color: var(--ink);
+}
+.river-chip:active {
+  transform: scale(0.97);
+}
+.river-chip:focus-visible {
+  outline-offset: 2px;
+}
+.river-chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.river-count {
+  color: var(--muted);
+  font-weight: 600;
+}
+.river-chip[aria-pressed='true'] .river-count {
+  color: var(--paper);
+}
+
+/* Glyph tiles, shared by chips and the pill */
+.src-tile {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 99px;
+  background: var(--paper-deep);
+  color: var(--ink);
+  flex: none;
+}
+.src-tile .icon {
+  width: 19px;
+  height: 19px;
+}
+.src-tile-instagram,
+.src-tile-youtube,
+.src-tile-dm {
+  background: var(--vermilion-wash);
+  color: var(--vermilion);
+}
+.src-tile-web,
+.src-tile-link,
+.src-tile-share,
+.src-tile-import {
+  background: var(--teal-wash);
+  color: var(--teal);
+}
+
+/* ---- Counts pill: stacked tiles, then "N sources · M saved" ---- */
+.src-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 3px 14px 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: 0.86rem;
+}
+.src-pill b {
+  color: var(--ink);
+  font-weight: 700;
+}
+.src-stack {
+  display: inline-flex;
+}
+.src-stack .src-tile {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  box-shadow: 0 0 0 2px var(--card);
+}
+.src-stack .src-tile + .src-tile {
+  margin-left: -9px;
+}
+.src-stack .src-tile:nth-child(1) {
+  z-index: 3;
+}
+.src-stack .src-tile:nth-child(2) {
+  z-index: 2;
+}
+.src-stack .src-tile .icon {
+  width: 16px;
+  height: 16px;
+}
+.src-pill-note {
+  color: var(--muted);
+}
+
+/* ---- Sliding filter tabs ---- */
+.slide-tabs-wrap {
+  display: flex;
+  flex: 1 1 18rem;
+  max-width: 28rem;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.slide-tabs {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: var(--paper-deep);
+}
+.slide-tabs-pill {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--n));
+  border-radius: 99px;
+  background: var(--ink);
+  box-shadow: var(--shadow);
+  transform: translateX(calc(var(--i) * 100%));
+  transition: transform 0.38s var(--ease);
+}
+.slide-tab {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 6px;
+  border-radius: 99px;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.25s;
+}
+.slide-tab:has(input:checked) {
+  color: var(--paper);
+}
+.slide-tab:has(input:focus-visible) {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .slide-tabs-pill,
+  .slide-tab {
+    transition: none;
+  }
+}
+
+/* ---- Phone search dock ---- */
+.search-dock {
+  display: none;
+}
+@media (max-width: 820px) {
+  .search-dock {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(var(--dock-lift, 64px) + 10px);
+    z-index: 44;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 54px;
+    padding: 0 18px;
+    border: 1px solid var(--line-strong);
+    border-radius: 99px;
+    background: var(--card);
+    color: var(--muted);
+    box-shadow: var(--shadow-lift);
+  }
+  .search-dock .icon {
+    width: 1.3rem;
+    height: 1.3rem;
+    color: var(--ink-soft);
+  }
+  .search-dock-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 52px;
+    border: 0;
+    background: transparent;
+    color: var(--ink);
+    font-size: 1rem; /* 16px keeps iOS from zooming on focus */
+  }
+  .search-dock-input::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  .search-dock-input:focus-visible {
+    outline: none;
+  }
+  .search-dock:focus-within {
+    border-color: var(--teal);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 28%, transparent), var(--shadow-lift);
+  }
+  /* One search on screen: the dock takes over from the top bar's, the wordmark comes back. */
+  .app:has(.search-dock) .app-search {
+    display: none;
+  }
+  .app:has(.search-dock) .app-bar .brand {
+    display: inline-flex;
+    margin-right: auto;
+  }
+  .lib:has(.search-dock) {
+    padding-bottom: 76px;
+  }
+  .app:has(.search-dock) .toast-region {
+    bottom: calc(var(--dock-lift-toast, 150px) + env(safe-area-inset-bottom));
+  }
+}
