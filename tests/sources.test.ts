@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { SearchDock } from '../src/app/SearchDock';
 import { SlideTabs } from '../src/app/SlideTabs';
 import { SourcePill, SourceRiver } from '../src/app/SourceRiver';
-import { CHANNEL_SOURCES, PLATFORM_SOURCES, copiesNeeded, matchesSource, shuffled, sourceCounts, usedPlatforms } from '../src/lib/sources';
+import { CHANNEL_SOURCES, PLATFORM_SOURCES, WEEK_MS, copiesNeeded, matchesSource, shuffled, sourceCounts, usedPlatforms, weekCounts } from '../src/lib/sources';
 import type { Memory } from '../src/store/types';
 
 const memory = (id: string, platform: Memory['source']['platform'], channel: Memory['source']['channel'], patch: Partial<Memory> = {}): Memory => ({
@@ -77,6 +77,39 @@ describe('sources: counted from the library, never estimated', () => {
       const n = copiesNeeded(vw, sw);
       expect((n - 1) * sw).toBeGreaterThanOrEqual(vw);
     }
+  });
+});
+
+describe('this week: saves from the last seven days, read from their own dates', () => {
+  const now = Date.parse('2026-11-20T10:00:00.000Z');
+  const at = (ms: number) => new Date(now - ms).toISOString();
+  const recent = [
+    memory('w1', 'instagram', 'link', { createdAt: at(0) }),
+    memory('w2', 'instagram', 'dm', { createdAt: at(WEEK_MS - 1) }),
+    memory('w3', 'instagram', 'link', { createdAt: at(WEEK_MS) }),
+    memory('w4', 'youtube', 'share', { createdAt: at(-60_000) }),
+  ];
+
+  it('counts a save made just now and one just inside the week', () => {
+    const w = weekCounts(recent, now);
+    expect(w.get('platform:instagram')).toBe(2);
+    expect(w.get('channel:dm')).toBe(1);
+  });
+
+  it('leaves out a save exactly a week old and one dated after now', () => {
+    const w = weekCounts(recent, now);
+    expect(w.get('channel:link')).toBe(1);
+    expect(w.get('platform:youtube')).toBe(0);
+    expect(w.get('channel:share')).toBe(0);
+  });
+
+  it('shows the figure on the chip and says it in the chip\'s name', () => {
+    const html = renderToStaticMarkup(
+      createElement(SourceRiver, { memories: [memory('n', 'instagram', 'link', { createdAt: new Date().toISOString() })], isActive: () => false, onPick: () => {} }),
+    );
+    expect(html).toContain('aria-label="Instagram, 1 save, 1 this week"');
+    expect(html).toContain('class="river-week tnum"');
+    expect(html).toContain('aria-label="YouTube, 0 saves"');
   });
 });
 

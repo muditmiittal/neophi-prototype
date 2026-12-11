@@ -2,7 +2,7 @@ import '../styles/sources.css';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { CHANNEL_SOURCES, PLATFORM_SOURCES, copiesNeeded, shuffled, sourceCounts, sourceId, usedPlatforms, type SourceDef, type SourceGlyph, type SourceKey } from '../lib/sources';
+import { CHANNEL_SOURCES, PLATFORM_SOURCES, copiesNeeded, shuffled, sourceCounts, sourceId, weekCounts, usedPlatforms, type SourceDef, type SourceGlyph, type SourceKey } from '../lib/sources';
 import type { Memory } from '../store/types';
 
 // Same grid and stroke as components/Icon.tsx. Plain shapes, not brand logos.
@@ -63,6 +63,7 @@ interface RowProps {
   label: string;
   defs: SourceDef[];
   counts: Map<string, number>;
+  week: Map<string, number>;
   reverse?: boolean;
   still: boolean;
   isActive: (k: SourceKey) => boolean;
@@ -72,7 +73,7 @@ interface RowProps {
 /** Speed in CSS px per second. Slow enough to read a chip as it passes. */
 const SPEED = 26;
 
-function RiverRow({ label, defs, counts, reverse, still, isActive, onPick }: RowProps) {
+function RiverRow({ label, defs, counts, week, reverse, still, isActive, onPick }: RowProps) {
   const viewport = useRef<HTMLDivElement>(null);
   const firstSet = useRef<HTMLUListElement>(null);
   const [fit, setFit] = useState({ copies: 2, width: 0 });
@@ -100,6 +101,7 @@ function RiverRow({ label, defs, counts, reverse, still, isActive, onPick }: Row
     <ul key={copy} ref={copy === 0 ? firstSet : undefined} className="river-set" aria-label={copy === 0 ? label : undefined} aria-hidden={copy === 0 ? undefined : true}>
       {defs.map((def) => {
         const n = counts.get(sourceId(def.key)) ?? 0;
+        const w = week.get(sourceId(def.key)) ?? 0;
         return (
           <li key={sourceId(def.key)}>
             <button
@@ -108,13 +110,18 @@ function RiverRow({ label, defs, counts, reverse, still, isActive, onPick }: Row
               aria-pressed={isActive(def.key)}
               tabIndex={copy === 0 ? undefined : -1}
               onClick={() => onPick(def.key)}
-              aria-label={copy === 0 ? `${def.label}, ${n} ${n === 1 ? 'save' : 'saves'}` : undefined}
+              aria-label={copy === 0 ? `${def.label}, ${n} ${n === 1 ? 'save' : 'saves'}${w > 0 ? `, ${w} this week` : ''}` : undefined}
             >
               <span className={`src-tile src-tile-${def.glyph}`}>
                 <SourceGlyphIcon glyph={def.glyph} />
               </span>
               <span>{def.label}</span>
               <span className="river-count tnum">{n}</span>
+              {w > 0 && (
+                <span className="river-week tnum" title={`${w} this week`}>
+                  +{w}
+                </span>
+              )}
             </button>
           </li>
         );
@@ -142,6 +149,8 @@ export function SourceRiver({ memories, isActive, onPick }: { memories: Memory[]
   const [offscreen, setOffscreen] = useState(false);
   const [order, setOrder] = useState({ platforms: PLATFORM_SOURCES, channels: CHANNEL_SOURCES });
   const counts = useMemo(() => sourceCounts(memories), [memories]);
+  // Read once per library change: a week boundary passing while the page is open only updates on the next save.
+  const week = useMemo(() => weekCounts(memories, Date.now()), [memories]);
   const box = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -177,8 +186,8 @@ export function SourceRiver({ memories, isActive, onPick }: { memories: Memory[]
           </button>
         </span>
       </div>
-      <RiverRow label="Platforms" defs={order.platforms} counts={counts} still={still} isActive={isActive} onPick={onPick} />
-      <RiverRow label="Ways in" defs={order.channels} counts={counts} still={still} isActive={isActive} onPick={onPick} reverse />
+      <RiverRow label="Platforms" defs={order.platforms} counts={counts} week={week} still={still} isActive={isActive} onPick={onPick} />
+      <RiverRow label="Ways in" defs={order.channels} counts={counts} week={week} still={still} isActive={isActive} onPick={onPick} reverse />
     </section>
   );
 }

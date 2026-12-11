@@ -141,6 +141,21 @@
 .river-chip[aria-pressed='true'] .river-count {
   color: var(--paper);
 }
+/* Saves from the last seven days, beside the total: smaller, on a quiet ground, never a second colour to learn. */
+.river-week {
+  margin-left: -2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--paper-deep);
+  color: var(--ink-soft);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+.river-chip[aria-pressed='true'] .river-week {
+  background: transparent;
+  color: var(--paper);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
 
 /* Glyph tiles, shared by chips and the pill */
 .src-tile {

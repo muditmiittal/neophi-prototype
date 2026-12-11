@@ -50,6 +50,17 @@ export function sourceCounts(memories: Memory[]): Map<string, number> {
   return out;
 }
 
+/** A week, for the "this week" figure beside each source's total. */
+export const WEEK_MS = 7 * 86_400_000;
+
+/** The same counts for saves made in the seven days up to `now` (a save dated later than `now` is not counted). */
+export function weekCounts(memories: Memory[], now: number): Map<string, number> {
+  return sourceCounts(memories.filter((m) => {
+    const at = Date.parse(m.createdAt);
+    return at <= now && now - at < WEEK_MS;
+  }));
+}
+
 /** Platforms that hold at least one save, busiest first (ties keep the list order). */
 export function usedPlatforms(memories: Memory[]): { def: SourceDef; count: number }[] {
   const counts = sourceCounts(memories);
