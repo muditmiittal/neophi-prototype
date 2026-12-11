@@ -1473,6 +1473,12 @@
 .today-reason { color: var(--ink); font-weight: 600; }
 .today-ledger { font-size: .82rem; margin-top: auto; }
 .today-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.swipe-away { display: flex; min-width: 0; touch-action: pan-y; }
+.swipe-away > .today-card { flex: 1; }
+.swipe-hint { display: none; margin-block: -4px 10px; }
+@media (pointer: coarse) { .swipe-hint { display: block; } }
+.today-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 14px; }
+.today-undo .btn { min-height: 44px; }
 .today details { font-size: .9rem; }
 .today summary { cursor: pointer; }
 .today ul { padding-left: 20px; }
