@@ -939,6 +939,34 @@
 .place > h2 {
   margin-bottom: 0 !important;
 }
+.detail-status .banner {
+  margin-bottom: 12px;
+}
+/* A save that just settled (src/lib/settle.ts): the line drops in once and
+ * the category field it names warms and cools again. No motion under
+ * reduced motion; the line and its words are the whole message. */
+@media (prefers-reduced-motion: no-preference) {
+  .banner-settled {
+    animation: settle-in 280ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .place.is-settled .select {
+    animation: settle-warm 1400ms ease-out 200ms backwards;
+  }
+}
+@keyframes settle-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@keyframes settle-warm {
+  from {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--teal) 35%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
 .draft {
   margin-top: 14px;
   padding: 18px 20px;
