@@ -2,7 +2,7 @@
 // brings it back exactly, the buttons do the same from the keyboard, and a
 // vertical drag stays a scroll. Run after `npm run serve`:
 // PLAYWRIGHT_EXECUTABLE_PATH=<chromium> node scripts/check-swipe.mjs
-/* global document, innerWidth -- these lines run inside the page */
+/* global document, innerWidth, window, getComputedStyle, Element -- these lines run inside the page */
 import { launchBrowser } from "./browser.mjs";
 const b = await launchBrowser();
 const base = `http://localhost:${process.env.PORT || 4173}`;
