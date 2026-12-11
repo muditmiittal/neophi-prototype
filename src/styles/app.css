@@ -248,6 +248,8 @@
     scroll-snap-type: x proximity;
     margin-inline: calc(var(--gutter) * -1);
     padding-inline: var(--gutter);
+    /* Snap to the gutter, not the screen edge: without this the first tab snaps flush left, clipped. */
+    scroll-padding-inline: var(--gutter);
   }
   .tabs li {
     flex: none;
