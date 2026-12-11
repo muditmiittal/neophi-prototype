@@ -16,7 +16,8 @@ console.log('palette results:', opts.length, '| first:', (opts[0] || '').slice(0
 await p.screenshot({ path: path.resolve('SCREENSHOTS', 'palette-1440.png') });
 await p.keyboard.press('Enter'); await p.waitForTimeout(900);
 console.log('after Enter url:', new URL(p.url()).pathname);
-await p.goto(`${base}/app`, { waitUntil: 'networkidle' }); await p.waitForTimeout(500);
+// /app opens Today once there are saves, so the cards and category tabs are on the Library.
+await p.goto(`${base}/app/library`, { waitUntil: 'networkidle' }); await p.waitForTimeout(500);
 const card = p.locator('.mcard').first(); const title = (await card.locator('h3').textContent())?.trim();
 const tab = p.locator('.tab', { hasText: 'Goa in January' }).first();
 const before = await tab.locator('.tnum').textContent();

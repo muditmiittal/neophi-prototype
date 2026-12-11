@@ -434,6 +434,9 @@ export const removePin = (id: string, pinId: string) => patchMemory(id, (m) => (
 export const markOpened = (id: string) => patchMemory(id, (m) => ({ ...m, lastOpenedAt: new Date().toISOString(), ledger: [...m.ledger, entry('you', 'You opened this memory.')] }));
 export const snoozeResurface = (id: string) => patchMemory(id, (m) => ({ ...m, resurfaceSnoozedUntil: snoozeUntil(new Date()), ledger: [...m.ledger, entry('you', 'Not now: resurfacing snoozed for 7 days.')] }));
 export const doneResurface = (id: string) => patchMemory(id, (m) => ({ ...m, resurfaceDoneAt: new Date().toISOString(), ledger: [...m.ledger, entry('you', 'Done: removed from automatic resurfacing.')] }));
+/** Undo of Not now or Done on a resurfaced save: puts back exactly what it held before. */
+export const restoreResurface = (id: string, before: { resurfaceSnoozedUntil?: string; resurfaceDoneAt?: string }) =>
+  patchMemory(id, (m) => ({ ...m, resurfaceSnoozedUntil: before.resurfaceSnoozedUntil, resurfaceDoneAt: before.resurfaceDoneAt, ledger: [...m.ledger, entry('you', 'Undone: back in resurfacing as before.')] }));
 export const markReminderNotified = (id: string, at: string) => patchMemory(id, (m) => ({ ...m, reminderNotifiedAt: at }));
 export const addOwnNote = (id: string, text: string) => patchMemory(id, (m) => ({ ...m, note: m.note || text, extraNotes: m.note ? [...m.extraNotes, { text, at: new Date().toISOString() }] : m.extraNotes, ledger: [...m.ledger, entry('you', 'You added your own words, stored exactly as typed.')] }));
 
