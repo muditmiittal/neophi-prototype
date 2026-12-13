@@ -6,11 +6,21 @@ import { insights } from '../lib/extras';
 import { fmtDate } from '../lib/reason';
 import { acceptCategory, addCategory, mergeCategory, moveMemory, pinCategory, projectFromCategory, renameCategory, seedSamples, updateSettings, useStore } from '../store/store';
 import { UNSORTED, type Memory, type Platform } from '../store/types';
+import type { Channel } from '../lib/sources';
 import { CaptureSheet } from './CaptureSheet';
+import { SearchDock } from './SearchDock';
+import { SlideTabs } from './SlideTabs';
+import { SourceRiver } from './SourceRiver';
 import { EmptyState, MemoryCard, ReasonLine, useToast } from './ui';
 
 type DateFilter = 'any' | '7' | '30' | 'older';
 const PRIVATE = 'private';
+const DATE_TABS: { value: DateFilter; label: string }[] = [
+  { value: 'any', label: 'Any time' },
+  { value: '7', label: '7 days' },
+  { value: '30', label: '30 days' },
+  { value: 'older', label: 'Older' },
+];
 
 export function Library({ capture }: { capture: boolean }) {
   const state = useStore();
@@ -33,6 +43,7 @@ export function Library({ capture }: { capture: boolean }) {
   const { memories, categories, projects, settings } = state;
   const [sel, setSel] = useState<string>('all');
   const [source, setSource] = useState<Platform | 'all'>('all');
+  const [way, setWay] = useState<Channel | 'all'>('all');
   const [date, setDate] = useState<DateFilter>('any');
   const [hasNote, setHasNote] = useState(false);
   const [resurfaced, setResurfaced] = useState<string | null>(null);
@@ -56,17 +67,19 @@ export function Library({ capture }: { capture: boolean }) {
         return true;
       })
       .filter((m) => source === 'all' || m.source.platform === source)
+      .filter((m) => way === 'all' || m.source.channel === way)
       .filter((m) => !hasNote || Boolean(m.note))
       .filter((m) => {
         const age = (now - new Date(m.createdAt).getTime()) / 86_400_000;
         return date === 'any' || (date === '7' && age <= 7) || (date === '30' && age <= 30) || (date === 'older' && age > 30);
       })
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  }, [memories, sel, source, date, hasNote]);
+  }, [memories, sel, source, way, date, hasNote]);
 
-  const filtersOn = source !== 'all' || date !== 'any' || hasNote;
+  const filtersOn = source !== 'all' || way !== 'all' || date !== 'any' || hasNote;
   const clearFilters = () => {
     setSource('all');
+    setWay('all');
     setDate('any');
     setHasNote(false);
   };
@@ -159,6 +172,13 @@ export function Library({ capture }: { capture: boolean }) {
       </aside>
 
       <section className="lib-main" aria-label="Saves">
+        {memories.length > 0 && (
+          <SourceRiver
+            memories={memories}
+            isActive={(k) => (k.kind === 'platform' ? source === k.id : way === k.id)}
+            onPick={(k) => (k.kind === 'platform' ? setSource((s) => (s === k.id ? 'all' : k.id)) : setWay((w) => (w === k.id ? 'all' : k.id)))}
+          />
+        )}
         {current && (
           <div className="cat-panel index-card">
             {renaming === current.id ? (
@@ -269,15 +289,7 @@ export function Library({ capture }: { capture: boolean }) {
               <option value="upload">My uploads</option>
             </select>
           </label>
-          <label className="field-inline">
-            <span>Saved</span>
-            <select className="select" value={date} onChange={(e) => setDate(e.target.value as DateFilter)}>
-              <option value="any">Any time</option>
-              <option value="7">Last 7 days</option>
-              <option value="30">Last 30 days</option>
-              <option value="older">Older than 30 days</option>
-            </select>
-          </label>
+          <SlideTabs label="Saved" value={date} options={DATE_TABS} onChange={setDate} />
           <button type="button" className="chip" aria-pressed={hasNote} onClick={() => setHasNote((v) => !v)}>
             <Icon name="pen" /> Has my note
           </button>
@@ -373,6 +385,7 @@ export function Library({ capture }: { capture: boolean }) {
         )}
       </section>
 
+      {memories.length > 0 && <SearchDock count={memories.length} />}
       {capture && <CaptureSheet onClose={() => navigate('/app/library')} />}
     </div>
   );

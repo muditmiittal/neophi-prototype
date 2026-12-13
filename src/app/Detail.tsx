@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { sourceReadable } from '../ai/guard';
 import { Frame } from '../components/Frame';
@@ -6,6 +6,7 @@ import { Icon } from '../components/Icon';
 import { IntentLadder, Lanes, STATE_COPY } from '../components/Lanes';
 import { download, memoryToMarkdown } from '../lib/exporting';
 import { contentBrief, recipeSteps, type Draft } from '../lib/outcomes';
+import { finishedWhileOpen, settledLine } from '../lib/settle';
 import { fmtDate, fmtTime, reasonOf } from '../lib/reason';
 import {
   addPin,
@@ -39,6 +40,19 @@ const inDays = (n: number) => {
   return d;
 };
 
+/** The id of the memory whose analysis finished while its page was open, if any (`@/lib/settle`). */
+function useSettled(id: string | undefined, status: string | undefined) {
+  const previous = useRef<{ id?: string; status?: string }>({});
+  const [settled, setSettled] = useState<string | null>(null);
+  useEffect(() => {
+    const was = previous.current;
+    if (was.id !== id) setSettled(null);
+    else if (id && finishedWhileOpen(was.status, status)) setSettled(id);
+    previous.current = { id, status };
+  }, [id, status]);
+  return settled;
+}
+
 export function Detail() {
   const { id } = useParams();
   const { hash } = useLocation();
@@ -51,6 +65,7 @@ export function Detail() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pinLabel, setPinLabel] = useState('');
   const [pinLen, setPinLen] = useState(5);
+  const settledId = useSettled(m?.id, m?.status);
 
   useEffect(() => {
     if (id) markOpened(id);
@@ -79,6 +94,7 @@ export function Detail() {
 
   const features = state.settings.features;
   const cat = state.categories.find((c) => c.id === m.categoryId);
+  const settled = settledId === m.id && m.status === 'ready' && !m.private ? settledLine(cat?.name ?? null, Boolean(m.categoryPinned)) : null;
   const projectNames = m.projectIds.map((p) => state.projects.find((x) => x.id === p)?.name ?? '').filter(Boolean);
   const reason = reasonOf({ ...m, projectNames });
   const hasPic = Boolean(m.thumb) || (m.sceneId && m.sceneId !== 'none');
@@ -129,16 +145,25 @@ export function Detail() {
         {m.source.caption && !m.private && <p className="detail-caption">Caption: "{m.source.caption}"</p>}
       </header>
 
-      {m.status === 'analysing' && (
-        <p className="banner banner-ai" role="status">
-          <span className="analysing-dots" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-          </span>
-          <span>Analysing. Your link and note are already saved; the lanes fill in when this finishes.</span>
-        </p>
-      )}
+      {/* One live region for the wait and its end, so the end is read out. */}
+      <div className="detail-status" role="status">
+        {m.status === 'analysing' && (
+          <p className="banner banner-ai">
+            <span className="analysing-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            <span>Analysing. Your link and note are already saved; the lanes fill in when this finishes.</span>
+          </p>
+        )}
+        {settled && (
+          <p className={`banner banner-ai banner-settled is-${settled.kind}`}>
+            <Icon name={settled.kind === 'unsure' ? 'question' : 'check'} />
+            <span>{settled.text}</span>
+          </p>
+        )}
+      </div>
       {m.status === 'error' && (
         <p className="banner banner-warn" role="alert">
           <Icon name="question" />
@@ -304,7 +329,7 @@ export function Detail() {
             {draft && <DraftView draft={draft} mock={m.sample} onClose={() => setDraft(null)} />}
           </section>
 
-          <section className="place" aria-labelledby="place-title">
+          <section className={`place${settled ? ' is-settled' : ''}`} aria-labelledby="place-title">
             <h2 id="place-title">Where it lives</h2>
             {m.private ? (
               <p className="hint">Private memories are not sorted into categories.</p>
