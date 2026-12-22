@@ -1561,3 +1561,145 @@
   .inbox-move { grid-column: 1 / -1; order: -1; }
 }
 @media (prefers-reduced-motion: reduce) { .inbox-bar > span { transition: none; } }
+
+/* Platform colours: fixed, dark enough that white text on them passes 4.5:1 in both themes (tests/platforms.test.ts). */
+[data-platform='instagram'] { --pf: #7b2d8e; }
+[data-platform='youtube'] { --pf: #a8231b; }
+[data-platform='web'] { --pf: #0b5c58; }
+[data-platform='upload'] { --pf: #6a5530; }
+
+.pf-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--pf);
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+/* The plain card (SCREEN_SPEC 7.5): a deliberate typographic card for saves with no stored picture. */
+.thumb.plain,
+.mcard-pic .thumb.plain {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  gap: 8px;
+  overflow: hidden;
+  padding: 0 0 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+}
+.plain-band {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  background: var(--pf);
+  color: #fff;
+  font: 650 0.74rem/1.2 var(--ui);
+  letter-spacing: 0.02em;
+}
+.plain-lock { margin-left: auto; }
+.plain-mark {
+  padding: 6px 12px 0;
+  font-size: 2.6rem;
+  line-height: 1;
+  color: color-mix(in srgb, var(--pf) 62%, var(--ink));
+}
+.plain-mark .icon { stroke-width: 1.3; }
+.plain-words {
+  padding: 0 12px;
+  font: italic 500 1.2rem/1.3 var(--display);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  align-self: start;
+}
+.plain-words.deva { font: 500 1.08rem/1.5 'Noto Sans Devanagari', var(--ui); }
+.plain-none { font-style: normal; font-family: var(--ui); font-size: 0.95rem; color: var(--muted); }
+.plain-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 0 12px;
+  font: 500 0.75rem/1.3 var(--ui);
+  color: var(--muted);
+}
+.plain-domain { color: var(--ink-soft); font-weight: 600; overflow-wrap: anywhere; }
+/* Small places (list rows, search results) keep the band and the mark only. */
+@container (max-width: 150px) {
+  .plain-band > span,
+  .plain-lock,
+  .plain-words,
+  .plain-foot { display: none; }
+  .plain-band { justify-content: center; padding: 4px; }
+  .plain-mark { padding: 0; text-align: center; font-size: 1.5rem; }
+}
+.reel-plain { display: block; text-decoration: none; border-radius: var(--r-m); }
+.reel-plain .plain { aspect-ratio: 1; width: 100%; border-radius: var(--r-m); }
+.plain-hero { aspect-ratio: 4 / 5; width: 100%; }
+.plain-hero .plain-mark { font-size: 3.6rem; }
+.plain-hero .plain-words { font-size: 1.5rem; -webkit-line-clamp: unset; display: block; overflow: visible; }
+.plain-hero .plain-words.deva { font-size: 1.25rem; }
+.plain-hero .plain-foot { font-size: 0.85rem; }
+.frame-plain { display: grid; gap: 10px; justify-items: start; }
+
+/* Item detail states (SCREEN_SPEC 7.3) */
+.detail-notice { flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.detail-notice > span { flex: 1 1 18rem; }
+.banner-quiet { border-color: var(--line-strong); border-style: dashed; }
+.detail-platform { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-weight: 600; color: var(--ink-soft); }
+.detail-platform .pf-badge { width: 22px; font-size: 0.72rem; }
+
+/* Sources list in the library side bar */
+.pf-nav { margin-top: 22px; }
+.pf-list { display: grid; gap: 4px; }
+.pf-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--r-m);
+  text-decoration: none;
+  font: 560 1rem/1.2 var(--display);
+}
+.pf-link > span:nth-child(2) { flex: 1; }
+.pf-link > .tnum { font: 500 0.82rem var(--ui); color: var(--muted); }
+.pf-link:hover { background: var(--paper-deep); }
+@media (max-width: 959px) {
+  .pf-nav { margin-top: 10px; }
+  .pf-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pf-link { border: 1px solid var(--line-strong); border-radius: 99px; min-height: 44px; font-size: 0.92rem; }
+}
+
+/* Platform view (SCREEN_SPEC 7.1) */
+.pview { display: grid; gap: 14px; min-width: 0; }
+.pview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; }
+.pview-mark .pf-badge { width: 64px; font-size: 2rem; }
+.pview-title { flex: 1 1 12rem; display: grid; gap: 2px; }
+.pview-title h1 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); }
+.pview-limits { display: flex; gap: 8px; align-items: baseline; max-width: 46rem; }
+.pview-limits .icon { flex: none; translate: 0 0.15em; }
+.pview-kinds { flex-wrap: wrap; }
+.pview-kinds button { min-height: 44px; padding: 0 14px; display: inline-flex; gap: 6px; }
+.pview-kinds .tnum { opacity: 0.75; }
+.pview-portrait .reel-cover,
+.pview-portrait .reel-plain .plain { aspect-ratio: 4 / 5; }
+.pview-wide .mcard-list { grid-template-columns: minmax(0, 220px) minmax(0, 1fr); }
+.pview-wide .mcard-pic .scene,
+.pview-wide .mcard-pic .thumb { aspect-ratio: 16 / 9; object-fit: cover; }
+@media (max-width: 600px) {
+  .pview-wide .mcard-list { grid-template-columns: 120px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pf-link { transition: background-color 0.2s; }
+}

@@ -6,6 +6,8 @@ import { Icon } from '../components/Icon';
 import { IntentLadder, Lanes, STATE_COPY } from '../components/Lanes';
 import { download, memoryToMarkdown } from '../lib/exporting';
 import { contentBrief, recipeSteps, type Draft } from '../lib/outcomes';
+import { PLATFORMS } from '../lib/platforms';
+import { detailNotices, hasPicture } from '../lib/preview';
 import { fmtDate, fmtTime, reasonOf } from '../lib/reason';
 import {
   addPin,
@@ -24,7 +26,7 @@ import {
 } from '../store/store';
 import { INTENT_CHIPS } from '../store/types';
 import { InstagramPreview } from './ReelMedia';
-import { ConfirmButton, DraftView, EmptyState, PLATFORM_LABEL, useToast } from './ui';
+import { ConfirmButton, DraftView, EmptyState, PlainCard, PlatformBadge, useOnline, useToast } from './ui';
 
 function nextFriday(): Date {
   const d = new Date();
@@ -45,6 +47,7 @@ export function Detail() {
   const state = useStore();
   const navigate = useNavigate();
   const toast = useToast();
+  const online = useOnline();
   const m = state.memories.find((x) => x.id === id);
   const [active, setActive] = useState<string | null>(null);
   const [time, setTime] = useState(0);
@@ -81,7 +84,10 @@ export function Detail() {
   const cat = state.categories.find((c) => c.id === m.categoryId);
   const projectNames = m.projectIds.map((p) => state.projects.find((x) => x.id === p)?.name ?? '').filter(Boolean);
   const reason = reasonOf({ ...m, projectNames });
-  const hasPic = Boolean(m.thumb) || (m.sceneId && m.sceneId !== 'none');
+  const hasPic = hasPicture(m);
+  const notices = detailNotices(m, online);
+  const platform = PLATFORMS[m.source.platform];
+  const addScreenshot = () => navigate(`/app/capture${m.source.url && !m.sample ? `?url=${encodeURIComponent(m.source.url)}` : ''}`);
   const isVideo = m.mediaKind === 'video' && hasPic && (m.durationSec ?? 0) > 0;
   const evidenceState = a?.source_access_state ?? m.sourceNow;
   const readable = a ? sourceReadable(a.source_access_state) : false;
@@ -106,8 +112,11 @@ export function Detail() {
       </p>
       <header className="detail-head">
         <h1>{m.title}</h1>
-        <p className="mcard-meta">
-          <span>{PLATFORM_LABEL[m.source.platform]}</span>
+        <p className="mcard-meta detail-source">
+          <Link className="detail-platform" to={`/app/p/${m.source.platform}`} aria-label={`All saves from ${platform.label}`}>
+            <PlatformBadge platform={m.source.platform} />
+            {platform.label}
+          </Link>
           {m.source.author && <span>{m.source.author}</span>}
           <span>Saved {fmtDate(m.createdAt)}</span>
           {m.sample && <span className="stamp">Sample</span>}
@@ -125,9 +134,30 @@ export function Detail() {
             )}
           </p>
         )}
-        {m.source.url && !m.private && !m.sample && <InstagramPreview key={m.source.url} url={m.source.url} />}
+        {m.source.url && !m.sample && platform.openLabel && (
+          <p>
+            <a className="btn btn-small btn-quiet" href={m.source.url} target="_blank" rel="noreferrer noopener">
+              <Icon name="arrow" /> Open in {platform.label}
+            </a>
+          </p>
+        )}
+        {m.source.url && !m.private && !m.sample && online && <InstagramPreview key={m.source.url} url={m.source.url} />}
         {m.source.caption && !m.private && <p className="detail-caption">Caption: "{m.source.caption}"</p>}
       </header>
+
+      {notices.map((n) => (
+        <div key={n.kind} className={`banner ${n.kind === 'offline' ? 'banner-quiet' : 'banner-warn'} detail-notice`} role="status">
+          <Icon name={n.kind === 'offline' ? 'offline' : n.kind === 'source_gone' ? 'link' : 'lock'} />
+          <span>
+            <b>{n.title}</b> {n.body}
+          </span>
+          {n.addScreenshot && (
+            <button type="button" className="btn btn-small" onClick={addScreenshot}>
+              <Icon name="upload" /> Add screenshot
+            </button>
+          )}
+        </div>
+      ))}
 
       {m.status === 'analysing' && (
         <p className="banner banner-ai" role="status">
@@ -153,22 +183,33 @@ export function Detail() {
 
       <div className="detail-grid">
         <div className="detail-left" id="frame" style={{ viewTransitionName: 'memory-hero' } as CSSProperties}>
-          <Frame
-            sceneId={m.sceneId}
-            thumb={m.thumb}
-            title={m.title}
-            mediaKind={m.mediaKind}
-            durationSec={m.durationSec}
-            time={time}
-            onTime={(t) => {
-              setTime(t);
-              setActive(null);
-            }}
-            active={activeEv}
-            pins={features.momentPins ? m.momentPins : []}
-            gone={m.private ? 'private_memory' : hasPic ? null : evidenceState}
-            sample={m.sample}
-          />
+          {hasPic ? (
+            <Frame
+              sceneId={m.sceneId}
+              thumb={m.thumb}
+              title={m.title}
+              mediaKind={m.mediaKind}
+              durationSec={m.durationSec}
+              time={time}
+              onTime={(t) => {
+                setTime(t);
+                setActive(null);
+              }}
+              active={activeEv}
+              pins={features.momentPins ? m.momentPins : []}
+              gone={m.private ? 'private_memory' : null}
+              sample={m.sample}
+            />
+          ) : (
+            <div className="frame frame-plain">
+              <PlainCard m={m} hero />
+              {!m.private && m.status === 'ready' && !notices.some((n) => n.addScreenshot) && (
+                <button type="button" className="btn btn-small btn-quiet" onClick={addScreenshot}>
+                  <Icon name="upload" /> Add screenshot
+                </button>
+              )}
+            </div>
+          )}
           {m.thumb && (
             <p className="hint">
               Key frame made on this device. The original file was not stored.
@@ -253,7 +294,7 @@ export function Detail() {
             analysedAt={m.analysedAt}
             activeEvidence={active}
             onEvidence={onEvidence}
-            onUpload={!m.private && !readable && m.status === 'ready' ? () => navigate(`/app/capture${m.source.url && !m.sample ? `?url=${encodeURIComponent(m.source.url)}` : ''}`) : undefined}
+            onUpload={!m.private && !readable && m.status === 'ready' ? addScreenshot : undefined}
           />
           {m.suggestionsRemoved && (
             <button type="button" className="link-btn" onClick={() => restoreSuggestions(m.id)}>

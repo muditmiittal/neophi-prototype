@@ -18,22 +18,8 @@ import { Onboarding } from './Onboarding';
 import { ProjectDetail, Projects } from './Projects';
 import { SearchPage } from './SearchPage';
 import { SettingsPage } from './SettingsPage';
-import { EmptyState, ToastContext } from './ui';
-
-function useOnline() {
-  const [online, setOnline] = useState(() => navigator.onLine);
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
-  return online;
-}
+import { PlatformView } from './PlatformView';
+import { EmptyState, ToastContext, useOnline } from './ui';
 
 export default function AppRoot() {
   const state = useStore();
@@ -134,6 +120,7 @@ export default function AppRoot() {
             <Route path="library" element={<Library capture={false} />} />
             <Route path="capture" element={<Library capture />} />
             <Route path="m/:id" element={<Detail />} />
+            <Route path="p/:platform" element={<PlatformView />} />
             <Route path="search" element={<SearchPage />} />
             <Route path="projects" element={<Projects />} />
             <Route path="projects/:id" element={<ProjectDetail />} />
