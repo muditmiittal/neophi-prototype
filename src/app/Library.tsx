@@ -1,9 +1,10 @@
+import { APP_NAME } from '../meta';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { resurface as dailyResurface } from '../lib/resurface';
 import { insights } from '../lib/extras';
-import { platformSummary } from '../lib/platforms';
+import { PLATFORM_ORDER, PLATFORMS, platformSummary } from '../lib/platforms';
 import { fmtDate } from '../lib/reason';
 import { acceptCategory, addCategory, mergeCategory, moveMemory, pinCategory, projectFromCategory, renameCategory, seedSamples, updateSettings, useStore } from '../store/store';
 import { UNSORTED, type Memory, type Platform } from '../store/types';
@@ -269,7 +270,7 @@ export function Library({ capture }: { capture: boolean }) {
         {sel === UNSORTED && (
           <div className="cat-panel index-card">
             <h2>Not sure yet</h2>
-            <p className="cat-why">Saves with too little to go on. Neophi leaves them here instead of forcing a category. Open one and move it by hand, or add a note.</p>
+            <p className="cat-why">Saves with too little to go on. {APP_NAME} leaves them here instead of forcing a category. Open one and move it by hand, or add a note.</p>
           </div>
         )}
         {sel === PRIVATE && (
@@ -284,10 +285,7 @@ export function Library({ capture }: { capture: boolean }) {
             <span>Source</span>
             <select className="select" value={source} onChange={(e) => setSource(e.target.value as Platform | 'all')}>
               <option value="all">All sources</option>
-              <option value="instagram">Instagram</option>
-              <option value="youtube">YouTube</option>
-              <option value="web">Web pages</option>
-              <option value="upload">My uploads</option>
+              {PLATFORM_ORDER.map((id) => <option key={id} value={id}>{PLATFORMS[id].label}</option>)}
             </select>
           </label>
           <label className="field-inline">
@@ -344,7 +342,7 @@ export function Library({ capture }: { capture: boolean }) {
 
         {memories.length === 0 ? (
           <EmptyState title="Your library is empty">
-            <p>Save a link or upload a screenshot, and say why if you like. Neophi does the sorting.</p>
+            <p>Save a link or upload a screenshot, and say why if you like. {APP_NAME} does the sorting.</p>
             <p className="empty-actions">
               <Link className="btn btn-primary" to="/app/capture">
                 <Icon name="plus" /> Save your first one

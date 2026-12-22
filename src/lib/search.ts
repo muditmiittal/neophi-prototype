@@ -6,7 +6,7 @@ import { memoryText } from './categorise';
 import { chipLabel, fmtDate } from './reason';
 import type { Category, Memory } from '../store/types';
 
-export type MatchLane = 'Your words' | 'You chose' | 'Source shows' | 'AI suggestion' | 'When' | 'Category' | 'Close in meaning';
+export type MatchLane = 'Your words' | 'You chose' | 'Source shows' | 'AI suggestion' | 'When' | 'Category' | 'Close in meaning' | 'Title' | 'Tags' | 'Link';
 
 export interface MatchReason {
   lane: MatchLane;
@@ -131,7 +131,7 @@ export function search(query: string, memories: Memory[], categories: Category[]
     if (sem != null && sem > 0.6) {
       reasons.push({ lane: 'Close in meaning', text: 'close in meaning to your query (Gemini embedding)' });
       score += sem * 3;
-    } else if (!semantic && terms.length) {
+    } else if (!semantic && terms.length && reasons.length) {
       score += cosine(qv, localEmbed(m.private ? noteText : memoryText(m))) * 1.5;
     }
 

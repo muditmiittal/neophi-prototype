@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 // The three lanes: what the source shows, your words, AI suggestions. Used by the home-page demo and the app.
 
 import { NOT_SURE_BELOW, sourceReadable } from '../ai/guard';
@@ -14,12 +15,12 @@ export const STATE_COPY: Record<SourceAccessState, { stamp: string; title: strin
   deleted: {
     stamp: 'Source deleted',
     title: 'This post is no longer available.',
-    body: 'Neophi never saw it, so nothing about it is shown here. Your link and your note are kept as they are.',
+    body: `${APP_NAME} never saw it, so nothing about it is shown here. Your link and your note are kept as they are.`,
   },
   private: {
     stamp: 'Private account',
     title: 'This is from a private account.',
-    body: 'Neophi cannot read it and does not try to. Your link and your note are kept as they are.',
+    body: `${APP_NAME} cannot read it and does not try to. Your link and your note are kept as they are.`,
   },
   unsupported: {
     stamp: 'Link only',
@@ -130,7 +131,7 @@ export function Lanes(p: LanesProps) {
               <p className="banner banner-warn">
                 <Icon name="lock" />
                 <span>
-                  The source was removed after you saved it. This is the text Neophi recorded{p.analysedAt ? ` on ${fmtDate(p.analysedAt)}` : ''}, while it was still
+                  The source was removed after you saved it. This is the text {APP_NAME} recorded{p.analysedAt ? ` on ${fmtDate(p.analysedAt)}` : ''}, while it was still
                   there. The media itself was not kept.
                 </span>
               </p>
@@ -182,7 +183,7 @@ export function Lanes(p: LanesProps) {
           </>
         ) : (
           <p className="lane-empty">
-            <b>You did not write a note.</b> Neophi leaves this empty instead of guessing one for you.
+            <b>You did not write a note.</b> {APP_NAME} leaves this empty instead of guessing one for you.
           </p>
         )}
         {p.chosenIntent && (
@@ -228,7 +229,7 @@ export function Lanes(p: LanesProps) {
           <p className="lane-empty">You removed the AI suggestions for this memory. The ledger can bring them back.</p>
         ) : suggestions.length === 0 ? (
           <p className="lane-empty">
-            <b>No suggestion.</b> {a ? 'There is not enough to go on, and Neophi would rather say so.' : 'Not analysed yet.'}
+            <b>No suggestion.</b> {a ? `There is not enough to go on, and ${APP_NAME} would rather say so.` : 'Not analysed yet.'}
           </p>
         ) : (
           <div className="obs-list">

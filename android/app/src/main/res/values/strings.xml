@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="share_no_link">This share did not include a web link.</string>
+    <string name="share_save_failed">The link could not be saved on this device.</string>
+</resources>

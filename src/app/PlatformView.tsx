@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 // Platform view (SCREEN_SPEC 7.1): everything saved from one source, laid out the way that source looks,
 // with that source's own sub-filters. Logic lives in src/lib/platforms.ts.
 
@@ -29,7 +30,7 @@ export function PlatformView() {
 
   useEffect(() => {
     setQ(NO_FILTERS);
-    if (platform) document.title = `Neophi: ${PLATFORMS[platform].label}`;
+    if (platform) document.title = `${APP_NAME}: ${PLATFORMS[platform].label}`;
   }, [platform]);
 
   const all = useMemo(() => (platform ? platformSaves(memories, platform) : []), [memories, platform]);
@@ -38,7 +39,7 @@ export function PlatformView() {
 
   if (!platform)
     return (
-      <EmptyState title="Not a source Neophi knows" icon="question">
+      <EmptyState title={`Not a source ${APP_NAME} knows`} icon="question">
         <p>Saves are grouped by Instagram, YouTube, web pages and your uploads.</p>
         <Link className="btn" to="/app/library">
           Back to the library

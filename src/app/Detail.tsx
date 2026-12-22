@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { sourceReadable } from '../ai/guard';
@@ -12,6 +13,8 @@ import { fmtDate, fmtTime, reasonOf } from '../lib/reason';
 import {
   addPin,
   markOpened,
+  refreshPreview,
+  setTags,
   analyseMemory,
   deleteMemory,
   moveMemory,
@@ -25,8 +28,8 @@ import {
   useStore,
 } from '../store/store';
 import { INTENT_CHIPS } from '../store/types';
-import { InstagramPreview } from './ReelMedia';
-import { ConfirmButton, DraftView, EmptyState, PlainCard, PlatformBadge, useOnline, useToast } from './ui';
+import { MetaPreview } from './ReelMedia';
+import { LinkPreviewImage, ConfirmButton, DraftView, EmptyState, PlainCard, PlatformBadge, useOnline, useToast } from './ui';
 
 function nextFriday(): Date {
   const d = new Date();
@@ -56,7 +59,10 @@ export function Detail() {
   const [pinLen, setPinLen] = useState(5);
 
   useEffect(() => {
-    if (id) markOpened(id);
+    if (id) {
+      markOpened(id);
+      void refreshPreview(id);
+    }
     setActive(null);
     setTime(0);
     setDraft(null);
@@ -73,7 +79,7 @@ export function Detail() {
   if (!m)
     return (
       <EmptyState title="This memory is not here" icon="question">
-        <p>It may have been deleted, or the link is from another browser. Memories live only in the browser they were saved in.</p>
+        <p>It may have been deleted, or the link is from another browser. Open the original device or browser to see its local library.</p>
         <Link className="btn" to="/app/library">
           Back to the library
         </Link>
@@ -141,7 +147,8 @@ export function Detail() {
             </a>
           </p>
         )}
-        {m.source.url && !m.private && !m.sample && online && <InstagramPreview key={m.source.url} url={m.source.url} />}
+        {m.source.url && !m.private && !m.sample && online && <MetaPreview key={m.source.url} url={m.source.url} />}
+        {m.description && !m.private && <p className="detail-caption">{m.description}</p>}
         {m.source.caption && !m.private && <p className="detail-caption">Caption: "{m.source.caption}"</p>}
       </header>
 
@@ -202,7 +209,7 @@ export function Detail() {
             />
           ) : (
             <div className="frame frame-plain">
-              <PlainCard m={m} hero />
+              {m.imageUrl && !m.private ? <LinkPreviewImage key={m.imageUrl} m={m} hero /> : <PlainCard m={m} hero />}
               {!m.private && m.status === 'ready' && !notices.some((n) => n.addScreenshot) && (
                 <button type="button" className="btn btn-small btn-quiet" onClick={addScreenshot}>
                   <Icon name="upload" /> Add screenshot
@@ -210,6 +217,17 @@ export function Detail() {
               )}
             </div>
           )}
+          <form className="detail-tags set-row" onSubmit={(event) => {
+            event.preventDefault();
+            setTags(m.id, String(new FormData(event.currentTarget).get('tags') ?? ''));
+            toast('Tags saved.');
+          }}>
+            <label className="field">
+              <span>Tags</span>
+              <input key={m.id} className="input" name="tags" defaultValue={m.tags?.join(', ')} placeholder="Separate tags with commas" />
+            </label>
+            <button className="btn btn-small" type="submit">Save tags</button>
+          </form>
           {m.thumb && (
             <p className="hint">
               Key frame made on this device. The original file was not stored.
@@ -390,7 +408,7 @@ export function Detail() {
                 <input type="checkbox" checked={m.private} onChange={(e) => setPrivate(m.id, e.target.checked)} />
                 <span>
                   <b>Private: keep AI off</b>
-                  <small>{m.private ? 'Untick to let Neophi analyse this memory.' : 'Ticking this deletes the analysis and keeps only your link and note.'}</small>
+                  <small>{m.private ? `Untick to let ${APP_NAME} analyse this memory.` : 'Ticking this deletes the analysis and keeps only your link and note.'}</small>
                 </span>
               </label>
             )}
@@ -404,7 +422,7 @@ export function Detail() {
             <ol>
               {m.ledger.map((l) => (
                 <li key={l.id} className={`ledger-${l.actor}${l.undone ? ' is-undone' : ''}`}>
-                  <span className="ledger-who">{l.actor === 'you' ? 'You' : l.actor === 'ai' ? 'AI' : 'Neophi'}</span>
+                  <span className="ledger-who">{l.actor === 'you' ? 'You' : l.actor === 'ai' ? 'AI' : APP_NAME}</span>
                   <span className="ledger-what">{l.what}</span>
                   <span className="ledger-when tnum">{fmtDate(l.at)}</span>
                   {l.undo && !l.undone && !m.private && (

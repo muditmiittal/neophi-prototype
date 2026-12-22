@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { MAX_UPLOAD_MB, prepareUpload, type PreparedUpload } from '../lib/imageFacts';
-import { capture, useStore } from '../store/store';
+import { capture, flushLocal, useStore } from '../store/store';
 import { INTENT_CHIPS, type IntentChip } from '../store/types';
-import { sharedUrl } from '../lib/shareTarget';
+import { readClipboard } from '../lib/nativeShares';
+import { extractLink, sharedUrl } from '../lib/shareTarget';
+import { detectPlatform, isMeta } from '../lib/urls';
 import { NoteInput } from './NoteInput';
 import { useToast } from './ui';
 
@@ -66,20 +68,30 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const link = url.trim();
-    if (!link && !upload) return setError({ field: 'form', text: 'Paste a link or choose a file. One of the two is needed.' });
-    if (link) {
-      try {
-        const u = new URL(link);
-        if (!/^https?:$/.test(u.protocol)) throw new Error();
-      } catch {
-        return setError({ field: 'url', text: 'That does not look like a link. It should start with https://' });
-      }
+  const paste = async () => {
+    try {
+      const link = extractLink(await readClipboard());
+      if (!link) return setError({ field: 'url', text: 'There is no web link on the clipboard.' });
+      setUrl(link);
+      setError(null);
+    } catch {
+      setError({ field: 'url', text: 'Clipboard access is unavailable. Paste the link into this field.' });
     }
-    const result = capture({ sharedTitle: params.get('title') || undefined, sharedText: params.get('text') || undefined, url: link || undefined, note, noteLanguage: lang, chosenIntent: chip, isPrivate, upload: upload ?? undefined, channel: params.has('url') || params.has('text') || params.has('title') ? 'share' : undefined });
-    toast(result.duplicate ? 'You had already saved this link. Your new note was added to it.' : isPrivate ? 'Saved as private. Nothing was analysed.' : 'Saved. Analysing now.');
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const link = extractLink(url);
+    if (url.trim() && !link) return setError({ field: 'url', text: 'Enter a web link starting with https:// or http://.' });
+    if (!link && !upload) return setError({ field: 'form', text: 'Paste a link or choose a file. One of the two is needed.' });
+    if (link && isMeta(detectPlatform(link)) && upload?.mediaKind === 'video') {
+      return setError({ field: 'file', text: 'Choose your own screenshot to attach to this link.' });
+    }
+    setBusy(true);
+    const result = capture({ sharedTitle: params.get('title') || undefined, sharedText: params.get('text') || undefined, url: link, note, noteLanguage: lang, chosenIntent: chip, isPrivate, upload: upload ?? undefined, channel: params.has('text') || params.has('title') ? 'share' : undefined });
+    const saved = await flushLocal();
+    toast(!saved ? 'Saved for this session. Device storage is unavailable.' : result.duplicate ? 'Updated the link already in your library.' : 'Saved to your Inbox.');
     navigate(`/app/m/${result.id}`);
   };
 
@@ -113,9 +125,10 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
             autoFocus
           />
           <span id="cap-url-hint" className={error?.field === 'url' ? 'field-error' : 'hint'}>
-            {error?.field === 'url' ? error.text : 'Instagram, YouTube or any page. The prototype keeps the link; it does not fetch it.'}
+            {error?.field === 'url' ? error.text : 'You can paste a link or text that contains a link.'}
           </span>
         </label>
+        <button className="btn btn-small" type="button" onClick={() => void paste()}>Paste from clipboard</button>
 
         <div className="field">
           <span className="label">Or upload a screenshot, image or video</span>

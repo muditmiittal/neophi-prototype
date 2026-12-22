@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { Link } from 'react-router-dom';
 import { PageIntro } from '../components/Immersive';
 
@@ -19,7 +20,7 @@ const LOOP: { title: string; body: string; status: Status; note: string }[] = [
   },
   {
     title: 'Understand, with evidence',
-    body: 'Neophi describes what the source shows and ties your note to a frame, a second or a quote. If it cannot, it says "not sure".',
+    body: `${APP_NAME} describes what the source shows and ties your note to a frame, a second or a quote. If it cannot, it says "not sure".`,
     status: 'mock',
     note: 'Sample saves use a prepared analysis. For your own uploads the mock provider measures colours on your device; real understanding needs the optional Gemini server.',
   },

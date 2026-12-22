@@ -1,6 +1,6 @@
 // Small offline helper. Network first, so a new build is never hidden by an old cache;
 // the cache is only used when the network is not there.
-const CACHE = 'neophi-v3-public';
+const CACHE = 'neophi-v4-public';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -39,7 +39,7 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((res) => {
-        if (res.ok) {
+        if (res.ok && new URL(req.url).pathname !== '/app/share') {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(req, copy));
         }

@@ -1,7 +1,9 @@
+import { APP_NAME } from '../meta';
 // Item detail states (SCREEN_SPEC 7.3) and the plain card (7.5). Pure functions over stored fields.
 // The plain card carries the user's words exactly as stored: no trimming, no shortening, no translation.
 // Any visual shortening is done by CSS, never by changing the string.
 
+import { metaEmbedUrl } from './metaEmbed';
 import type { Memory } from '../store/types';
 import { domainOf, PLATFORMS } from './platforms';
 
@@ -47,13 +49,7 @@ export interface DetailNotice {
 
 /** True for saves whose preview is loaded from the platform when shown (not stored), so it needs a connection. */
 export function loadsPreviewAtViewTime(m: Memory): boolean {
-  if (m.private || m.sample || m.source.platform !== 'instagram' || !m.source.url) return false;
-  try {
-    const u = new URL(m.source.url);
-    return u.protocol === 'https:' && ['instagram.com', 'www.instagram.com'].includes(u.host) && /^\/(reel|p)\/[\w-]+\/?$/.test(u.pathname);
-  } catch {
-    return false;
-  }
+  return Boolean(!m.private && !m.sample && m.source.url && metaEmbedUrl(m.source.url));
 }
 
 /**
@@ -68,14 +64,14 @@ export function detailNotices(m: Memory, online: boolean): DetailNotice[] {
     out.push({
       kind: 'source_gone',
       title: 'The original seems to be gone.',
-      body: 'Your note and anything you added are kept. Neophi did not keep a copy of the post, so it cannot show it.',
+      body: `Your note and anything you added are kept. ${APP_NAME} did not keep a copy of the post, so it cannot show it.`,
       addScreenshot: false,
     });
   else if (m.sourceNow === 'private')
     out.push({
       kind: 'preview_unavailable',
       title: `${label} didn't allow a preview for this post.`,
-      body: 'It is from a private account, so Neophi cannot read it and does not try. Add a screenshot to keep a picture of it.',
+      body: `It is from a private account, so ${APP_NAME} cannot read it and does not try. Add a screenshot to keep a picture of it.`,
       addScreenshot: !hasPicture(m),
     });
   if (!online && loadsPreviewAtViewTime(m))

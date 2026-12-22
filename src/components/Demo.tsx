@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 // "Try a memory": pick a sample save, write why (or do not), analyse, read the three lanes.
 // Runs on the mock provider; nothing leaves the page.
 
@@ -65,7 +66,7 @@ export function Demo() {
       <div className="wrap">
         <header className="section-head">
           <h2 id="try-title">Try a memory</h2>
-          <p>Pick a save, say why you saved it, or say nothing. Then read what Neophi keeps apart: what the source shows, your words, and its own suggestions.</p>
+          <p>Pick a save, say why you saved it, or say nothing. Then read what {APP_NAME} keeps apart: what the source shows, your words, and its own suggestions.</p>
         </header>
 
         <div className="demo-grid">
@@ -149,7 +150,7 @@ export function Demo() {
                   </>
                 ) : (
                   <>
-                    <span className="stamp">Sample</span> A link to a post that was deleted before Neophi could read it.
+                    <span className="stamp">Sample</span> A link to a post that was deleted before {APP_NAME} could read it.
                   </>
                 )}
               </p>

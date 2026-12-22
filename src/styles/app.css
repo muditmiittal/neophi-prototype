@@ -2,6 +2,7 @@
 
 .app {
   min-height: 100vh;
+  background: var(--paper);
   display: flex;
   flex-direction: column;
 }
@@ -12,7 +13,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 8px var(--gutter);
+  padding: max(8px, env(safe-area-inset-top)) var(--gutter) 8px;
   min-height: 60px;
   background: var(--paper);
 
@@ -476,8 +477,8 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  background: rgb(23 19 14 / 0.72);
-  color: #fff;
+  background: var(--media-strong);
+  color: var(--on-image);
   font-size: 0.7rem;
 }
 .mcard-play .icon {
@@ -627,7 +628,7 @@
   overflow-y: auto;
 }
 .sheet::backdrop {
-  background: rgb(23 19 14 / 0.55);
+  background: var(--media-shade);
 }
 .sheet form {
   display: grid;
@@ -1466,13 +1467,13 @@
   overflow: hidden;
   aspect-ratio: 1;
   border-radius: var(--r-m);
-  color: #fff;
+  color: var(--on-image);
   text-decoration: none;
   background:
-    repeating-linear-gradient(132deg, transparent 0 14px, rgb(255 255 255 / .09) 14px 15px),
-    linear-gradient(145deg, #9537a1 0%, #6238a3 48%, #22204f 100%);
+    repeating-linear-gradient(132deg, transparent 0 14px, var(--image-stripe) 14px 15px),
+    linear-gradient(145deg, var(--reel-start) 0%, var(--reel-middle) 48%, var(--reel-end) 100%);
 }
-.reel-cover:visited { color: #fff; }
+.reel-cover:visited { color: var(--on-image); }
 .reel-cover > .scene, .reel-cover > img {
   position: absolute;
   inset: 0;
@@ -1486,13 +1487,13 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(180deg, rgb(18 13 32 / .28), transparent 32% 64%, rgb(18 13 32 / .72));
+  background: linear-gradient(180deg, var(--media-light), transparent 32% 64%, var(--media-strong));
 }
 .reel-source, .reel-cover-status {
   position: absolute;
   left: 12px;
-  background: #261a44;
-  color: #fff;
+  background: var(--reel-control);
+  color: var(--on-image);
   padding: 5px 10px;
   border-radius: 999px;
   font-size: .75rem;
@@ -1506,11 +1507,11 @@
   width: 48px;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: #261a44;
-  color: #fff;
+  background: var(--reel-control);
+  color: var(--on-image);
   font-size: 1.2rem;
 }
-.reel-cover:hover .reel-open { background: #542e81; }
+.reel-cover:hover .reel-open { background: var(--reel-hover); }
 .instagram-preview-tile { margin: 0; }
 .instagram-preview-tile > .btn {
   position: absolute;
@@ -1563,10 +1564,10 @@
 @media (prefers-reduced-motion: reduce) { .inbox-bar > span { transition: none; } }
 
 /* Platform colours: fixed, dark enough that white text on them passes 4.5:1 in both themes (tests/platforms.test.ts). */
-[data-platform='instagram'] { --pf: #7b2d8e; }
-[data-platform='youtube'] { --pf: #a8231b; }
-[data-platform='web'] { --pf: #0b5c58; }
-[data-platform='upload'] { --pf: #6a5530; }
+[data-platform='instagram'], [data-platform='facebook'], [data-platform='x'], [data-platform='reddit'], [data-platform='pinterest'], [data-platform='linkedin'], [data-platform='whatsapp'] { --pf: var(--source-social); }
+[data-platform='youtube'], [data-platform='tiktok'] { --pf: var(--source-video); }
+[data-platform='web'], [data-platform='medium'], [data-platform='substack'] { --pf: var(--source-web); }
+[data-platform='upload'] { --pf: var(--source-upload); }
 
 .pf-badge {
   display: inline-grid;
@@ -1576,7 +1577,7 @@
   aspect-ratio: 1;
   border-radius: 50%;
   background: var(--pf);
-  color: #fff;
+  color: var(--on-image);
   font-size: 0.8rem;
 }
 
@@ -1600,7 +1601,7 @@
   gap: 6px;
   padding: 7px 12px;
   background: var(--pf);
-  color: #fff;
+  color: var(--on-image);
   font: 650 0.74rem/1.2 var(--ui);
   letter-spacing: 0.02em;
 }
@@ -1702,4 +1703,19 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .pf-link { transition: background-color 0.2s; }
+}
+
+
+.search-platform {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: center;
+  margin-block: var(--space-sm);
+}
+.detail-tags {
+  align-items: end;
+  margin-block: var(--space-md);
+}
+.detail-tags .field {
+  margin: 0;
 }

@@ -1,6 +1,6 @@
 # Today loop
 
-`/app` opens Today when there is at least one memory. An empty account keeps the library's capture and sample entry points. `/app/library` always opens the library. Share-sheet capture works before onboarding and preserves its parameters.
+`/app` opens Today when there is at least one memory. An empty account keeps the library's capture and sample entry points. `/app/library` always opens the library. Share-sheet capture works before onboarding and places the link directly in the Inbox.
 
 ## Sections
 
@@ -35,8 +35,8 @@ Install hints count full app loads, not route changes. The hint is eligible only
 
 `node scripts/generate-icons.mjs` rasterises `public/favicon.svg` with installed Chromium through existing playwright-core. Set `PLAYWRIGHT_EXECUTABLE_PATH` when automatic Chrome/Edge discovery is insufficient. Maskable artwork is inset to keep the mark inside the safe circle. There is no new runtime dependency.
 
-The manifest provides capture and Today shortcuts and the GET share target. The build writes `shell-assets.json`, including lazy app chunks and self-hosted fonts. The network-first service worker precaches these plus `/app` and its notification icon, so Today and the library can open offline after successful installation. API and webhook routes are never cached. A failed first installation cannot provide offline access. New builds use a bumped cache; old Neophi caches are removed on activation.
+The generated manifest provides Capture and Today shortcuts and the GET share target at `/app/share`. The build writes `shell-assets.json`, including lazy app chunks and self-hosted fonts. The network-first service worker precaches these plus `/app` and its notification icon, so Today and the library can open offline after successful installation. API and webhook routes are never cached. A failed first installation cannot provide offline access. New builds use a bumped cache; old Neophi caches are removed on activation.
 
 ## Verification
 
-Run typecheck, lint, tests and build in that order. `npm run shots` requires a running static preview on port 4173, uses synthetic sample fixtures, writes screenshots at 390, 768 and 1440, captures console/page errors and checks offline Today/library navigation. It also exercises share prefill, note completion, snooze and Done. Browser API permission dialogs and actual Android/iOS installation still need a real-device check.
+Run typecheck, lint, tests and build in that order. `npm run shots` requires a running static preview on port 4173, uses synthetic sample fixtures, writes screenshots at 390, 768 and 1440, captures console/page errors and checks offline Today/library navigation. It also exercises capture prefill, online and offline sharing, bookmark import, search, export, note completion, snooze and Done. Browser API permission dialogs and actual Android/iOS installation still need a real-device check.

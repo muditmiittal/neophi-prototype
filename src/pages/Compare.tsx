@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { Link } from 'react-router-dom';
 import { PageIntro } from '../components/Immersive';
 
@@ -23,7 +24,7 @@ export function Compare() {
       <PageIntro video="loop_traveller">
         <h1>An honest comparison</h1>
         <p>
-          Neophi status checked in code on 20 Nov 2026. Competitor statements below are the original 14 Nov 2026 notes and have not been reverified. This page says what Neophi does today, what is only
+          {APP_NAME} status checked in code on 20 Nov 2026. Competitor statements below are the original 14 Nov 2026 notes and have not been reverified. This page says what {APP_NAME} does today, what is only
           planned, and what the closest tool says about itself.
         </p>
       </PageIntro>
@@ -34,10 +35,10 @@ export function Compare() {
             <tr>
               <th scope="col">What</th>
               <th scope="col">
-                Neophi today<small>this prototype</small>
+                {APP_NAME} today<small>this prototype</small>
               </th>
               <th scope="col">
-                Neophi planned<small>not built</small>
+                {APP_NAME} planned<small>not built</small>
               </th>
               <th scope="col">
                 Magpie<small>from its own site, not tested by us</small>

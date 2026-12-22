@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { PageIntro } from '../components/Immersive';
 export function HowWeMeasure() {
   return (
@@ -5,7 +6,7 @@ export function HowWeMeasure() {
       <PageIntro video="loop_student">
         <h1>How we measure</h1>
         <p>
-          A small analysis test has been run. <b>The head-to-head retrieval benchmark has not been run.</b> Neophi does not say
+          A small analysis test has been run. <b>The head-to-head retrieval benchmark has not been run.</b> {APP_NAME} does not say
           "better" anywhere.
         </p>
       </PageIntro>

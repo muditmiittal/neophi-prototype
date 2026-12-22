@@ -1,9 +1,16 @@
-// Export: your data, portable. JSON is the full state; Markdown and CSV are readable summaries.
+import { APP_NAME } from '../meta';
+// Portable save fields and the complete library, including prototype extensions.
 
-import { chipLabel, reasonOf } from './reason';
+import { chipLabel } from './reason';
+import { nativeShares, onNative } from './nativeShares';
+import { asSave } from '../store/migrations';
 import type { AppState, Memory } from '../store/types';
 
-export function download(name: string, text: string, type: string) {
+export async function download(name: string, text: string, type: string): Promise<void> {
+  if (onNative) {
+    await nativeShares.exportFile({ name, text, type });
+    return;
+  }
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement('a');
   a.href = url;
@@ -14,29 +21,30 @@ export function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+// Spreadsheet software can evaluate formula-like cells even when the CSV field is quoted.
+// Original values are also present verbatim inside each row's record_json.
+const csvCell = (value: string) => {
+  const safe = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value) ? `'${value}` : value;
+  return `"${safe.replace(/"/g, '""')}"`;
+};
+
+export function toJson(state: AppState): string {
+  return JSON.stringify({ ...state, saves: state.memories.map(asSave) }, null, 2);
+}
 
 export function toCsv(state: AppState): string {
-  const head = ['id', 'saved_at', 'title', 'url', 'platform', 'your_note', 'you_chose', 'reason_source', 'category', 'projects', 'source_state', 'private', 'ai_suggestions'];
-  const rows = state.memories.map((m) =>
-    [
-      m.id,
-      m.createdAt,
-      m.title,
-      m.source.url ?? '',
-      m.source.platform,
-      m.note ?? '',
-      m.chosenIntent ? chipLabel(m.chosenIntent) : '',
-      reasonOf(m).rung,
-      state.categories.find((c) => c.id === m.categoryId)?.name ?? '',
-      m.projectIds.map((p) => state.projects.find((x) => x.id === p)?.name ?? p).join('; '),
-      m.sourceNow,
-      m.private ? 'yes' : 'no',
-      m.private || m.suggestionsRemoved ? '' : (m.analysis?.inferred_possible_intents.map((i) => `${i.intent} (${Math.round(i.confidence * 100)}%)`).join('; ') ?? ''),
-    ]
-      .map(csvCell)
-      .join(','),
-  );
+  const head = [
+    'id', 'url', 'platform', 'title', 'description', 'image_url', 'note', 'tags', 'collection_ids',
+    'created_at', 'updated_at', 'archived', 'source_status', 'record_json',
+  ];
+  const rows = state.memories.map((memory) => {
+    const save = asSave(memory);
+    return [
+      save.id, save.url ?? '', save.platform, save.title, save.description ?? '', save.imageUrl ?? '', save.note ?? '',
+      JSON.stringify(save.tags), JSON.stringify(save.collectionIds), save.createdAt, save.updatedAt,
+      String(save.archived), save.sourceStatus, JSON.stringify(memory),
+    ].map(csvCell).join(',');
+  });
   return [head.join(','), ...rows].join('\r\n');
 }
 
@@ -65,5 +73,5 @@ export function memoryToMarkdown(m: Memory, state: AppState): string {
 }
 
 export function toMarkdown(state: AppState): string {
-  return [`# Neophi export`, '', `${state.memories.length} memories, exported ${new Date().toISOString().slice(0, 10)}.`, '', ...state.memories.map((m) => memoryToMarkdown(m, state) + '\n')].join('\n');
+  return [`# ${APP_NAME} export`, '', `${state.memories.length} memories, exported ${new Date().toISOString().slice(0, 10)}.`, '', ...state.memories.map((m) => memoryToMarkdown(m, state) + '\n')].join('\n');
 }

@@ -40,13 +40,8 @@ html, body { overflow-x: clip; }
 .pf-panel.trust-band .pf-shade { background: color-mix(in srgb, var(--paper) 68%, transparent); }
 
 /* night panels: dark whatever the theme, bold white type */
-.pf-night {
-  --paper: #14110d; --paper-deep: #0e0c09; --card: #211c16; --ink: #f6efe0; --ink-soft: #e3dac6; --muted: #c3b9a4;
-  --line: #4a4236; --line-strong: #6a5f4d; --vermilion: #ff8466; --vermilion-vivid: #ff6a47; --on-vermilion: #1b0d08;
-  --teal: #6fd0c7; --teal-wash: #16302e; --vermilion-wash: #3a2019;
-  color: var(--ink);
-}
-.pf-night .pf-shade { background: linear-gradient(180deg, rgb(8 7 5 / 0.38), rgb(8 7 5 / 0.62)); }
+
+.pf-night .pf-shade { background: linear-gradient(180deg, var(--hero-shade-light), var(--hero-shade-strong)); }
 
 /* hero */
 .pf-hero-panel { min-height: calc(100svh - 64px); }
@@ -58,7 +53,7 @@ html, body { overflow-x: clip; }
 .pf-line.pf-accent { font-size: clamp(40px, 8.4vw, 112px); line-height: 1; text-transform: uppercase; color: var(--vermilion-vivid); }
 .pf-hero-sub { max-width: 46ch; margin: 6px 0 0; font-size: clamp(16px, 1.7vw, 20px); color: var(--ink-soft); }
 .pf-hero-cta { display: flex; flex-wrap: wrap; gap: 12px; margin: 8px 0 0; }
-.pf-ghost { background: rgb(255 255 255 / 0.08); color: var(--ink); border-color: rgb(255 255 255 / 0.5); }
+.pf-ghost { background: var(--on-image-wash); color: var(--ink); border-color: var(--on-image-line); }
 
 /* scroll cue */
 .pf-cue {

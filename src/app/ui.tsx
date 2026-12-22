@@ -9,6 +9,7 @@ import { download } from '../lib/exporting';
 import { draftToMarkdown, type Draft } from '../lib/outcomes';
 import { morphTo } from '../lib/morph';
 import { fmtDate, reasonOf } from '../lib/reason';
+import { PLATFORMS } from '../lib/platforms';
 import { hasPicture, plainCardFacts } from '../lib/preview';
 import { analyseMemory, moveMemory } from '../store/store';
 import { hasReelCover, ReelMedia } from './ReelMedia';
@@ -17,7 +18,7 @@ import type { Category, Memory, Platform, Project } from '../store/types';
 export const ToastContext = createContext<(text: string) => void>(() => undefined);
 export const useToast = () => useContext(ToastContext);
 
-export const PLATFORM_LABEL = { instagram: 'Instagram', youtube: 'YouTube', web: 'Web page', upload: 'Your upload' } as const;
+export const PLATFORM_LABEL = Object.fromEntries(Object.values(PLATFORMS).map(({ id, label }) => [id, label])) as Record<Platform, string>;
 
 export function useOnline() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -34,13 +35,13 @@ export function useOnline() {
   return online;
 }
 
-export const PLATFORM_ICON: Record<Platform, IconName> = { instagram: 'camera', youtube: 'screen', web: 'globe', upload: 'upload' };
+export const PLATFORM_ICON: Partial<Record<Platform, IconName>> = { instagram: 'camera', youtube: 'screen', web: 'globe', upload: 'upload' };
 
 /** A small round source mark. Decorative unless given a label. */
 export function PlatformBadge({ platform, label }: { platform: Platform; label?: string }) {
   return (
     <span className="pf-badge" data-platform={platform}>
-      <Icon name={PLATFORM_ICON[platform]} label={label} />
+      <Icon name={(PLATFORM_ICON[platform] ?? 'link')} label={label} />
     </span>
   );
 }
@@ -56,12 +57,12 @@ export function PlainCard({ m, hero = false }: { m: Memory; hero?: boolean }) {
   return (
     <span className={`thumb plain${hero ? ' plain-hero' : ''}`} data-platform={f.platform}>
       <span className="plain-band">
-        <Icon name={PLATFORM_ICON[f.platform]} />
+        <Icon name={(PLATFORM_ICON[f.platform] ?? 'link')} />
         <span>{f.platformLabel}</span>
         {f.private && <span className="plain-lock"><Icon name="lock" label="Private" /></span>}
       </span>
       <span className="plain-mark" aria-hidden="true">
-        <Icon name={f.private ? 'lock' : PLATFORM_ICON[f.platform]} />
+        <Icon name={f.private ? 'lock' : (PLATFORM_ICON[f.platform] ?? 'link')} />
       </span>
       {f.words ? (
         <span className={`plain-words${deva ? ' deva' : ''}`}>
@@ -107,9 +108,17 @@ export function ReasonLine({ m, projects }: { m: Memory; projects: Project[] }) 
   );
 }
 
+export function LinkPreviewImage({ m, hero = false }: { m: Memory; hero?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const online = useOnline();
+  if (failed || !online || !m.imageUrl) return <PlainCard m={m} hero={hero} />;
+  return <img className="thumb" src={m.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
 export function Thumb({ m }: { m: Memory }) {
   if (m.thumb) return <img className="thumb" src={m.thumb} alt="" loading="lazy" />;
   if (hasPicture(m)) return <Scene id={m.sceneId!} />;
+  if (m.imageUrl && !m.private) return <LinkPreviewImage key={m.imageUrl} m={m} />;
   return <PlainCard m={m} />;
 }
 

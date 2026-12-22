@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Demo } from '../components/Demo';
@@ -155,7 +156,7 @@ export function Home() {
           <div>
             <h2 id="ladder-title">One reason per save, and where it came from.</h2>
             <p>
-              Each memory carries a single reason with a stated source, strongest first. That is what lets Neophi sort, search and act without pretending to know
+              Each memory carries a single reason with a stated source, strongest first. That is what lets {APP_NAME} sort, search and act without pretending to know
               what you meant.
             </p>
           </div>
@@ -185,7 +186,7 @@ export function Home() {
           <div className="closing-compare">
             <h2 id="closing-title">Other tools save Reels too.</h2>
             <p>
-              We put what Neophi does today next to what is only planned, and next to what other tools say about themselves. Nothing there claims we are better:
+              We put what {APP_NAME} does today next to what is only planned, and next to what other tools say about themselves. Nothing there claims we are better:
               that waits for a measured benchmark.
             </p>
             <p className="closing-links">

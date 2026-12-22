@@ -1,4 +1,5 @@
 import type { MemoryAnalysis, SourceAccessState } from '../ai/types';
+import type { LinkPlatform } from '../lib/urls';
 import type { SceneId } from '../components/Scene';
 
 export type IntentChip = 'buy' | 'try' | 'learn' | 'remix' | 'go_there' | 'share_with' | 'just_remember';
@@ -13,7 +14,23 @@ export const INTENT_CHIPS: { id: IntentChip; label: string }[] = [
   { id: 'just_remember', label: 'Just remember' },
 ];
 
-export type Platform = 'instagram' | 'youtube' | 'web' | 'upload';
+export type Platform = LinkPlatform | 'upload';
+
+export interface Save {
+  id: string;
+  url: string | null;
+  platform: Platform;
+  title: string;
+  description: string | null;
+  imageUrl: string | null;
+  note: string | null;
+  tags: string[];
+  collectionIds: string[];
+  createdAt: string;
+  updatedAt: string;
+  archived: boolean;
+  sourceStatus: SourceAccessState;
+}
 
 export interface LedgerEntry {
   id: string;
@@ -36,6 +53,13 @@ export interface Memory {
   id: string;
   createdAt: string;
   title: string;
+  updatedAt?: string;
+  description?: string;
+  imageUrl?: string;
+  tags?: string[];
+  /** Acknowledgement IDs from the native share queue. */
+  shareIds?: string[];
+  previewCheckedAt?: string;
   /** Built-in synthetic save. Shown with a "sample" mark. */
   sample: boolean;
   source: {
@@ -133,7 +157,7 @@ export interface Settings {
 }
 
 export interface AppState {
-  version: 1;
+  version: 2;
   onboarded: boolean;
   memories: Memory[];
   categories: Category[];

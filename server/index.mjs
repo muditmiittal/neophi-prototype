@@ -1,7 +1,7 @@
 // Neophi server. Node 20+, no dependencies. One process does everything:
 //   - serves the built site from dist/ (so one URL is the whole product),
 //   - Gemini through Vertex AI (Application Default Credentials, or the Cloud Run service account) or an AI Studio key,
-//   - the Instagram DM webhook: verify, parse, fetch the shared media, analyse it, keep it in an inbox the app imports,
+//   - the Instagram DM webhook: verify and queue the permalink and exact user note,
 //   - an optional confirmation reply to the sender.
 // Run:  node server/index.mjs   (port 8787, local only)       NEOPHI_PUBLIC=1 makes every non-local request limited to the public routes.
 // Keys, tokens and secrets are read from the environment only. They are never logged and never sent to the browser.
@@ -32,15 +32,9 @@ const IG_TOKEN = process.env.INSTAGRAM_ACCESS_TOKEN || ''; // only for the optio
 const IG_REPLY = process.env.META_AUTO_REPLY === '1' && Boolean(IG_TOKEN);
 const RELAY_TOKEN = process.env.NEOPHI_RELAY_TOKEN || ''; // on the public host: lets the laptop collect saves. On the laptop: the same value, used to pull them.
 const RELAY_URL = (process.env.NEOPHI_RELAY_URL || '').replace(/\/+$/, ''); // laptop only: where the public host lives
-// EXPERIMENTAL and OFF by default: ask a self-hosted cobalt (github.com/imputnet/cobalt, AGPL-3.0) to turn a shared Instagram link into media bytes when Meta only gave us a link.
-// See 09_COBALT.md (package root) before enabling: it can break Instagram's terms and Meta review, and it must never be used with a logged-in account's cookies.
-const COBALT_URL = (process.env.NEOPHI_COBALT_URL || '').replace(/\/+$/, '');
-const COBALT_KEY = process.env.NEOPHI_COBALT_KEY || '';
-const COBALT_HOSTS = (process.env.NEOPHI_COBALT_HOSTS || 'instagram.com,ddinstagram.com').split(',').map((h) => h.trim()).filter(Boolean);
 const GRAPH = `https://graph.instagram.com/${process.env.META_GRAPH_VERSION || 'v27.0'}`;
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const ORIGINS = new Set(['http://localhost:4173', 'http://127.0.0.1:4173', 'http://localhost:5173', 'http://127.0.0.1:5173', `http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]);
-const MAX_MEDIA = 18 * 1024 * 1024; // Gemini accepts inline data up to about 20 MB per request
 const startedAt = Date.now();
 
 // ---------- small helpers ----------
@@ -117,14 +111,11 @@ async function gemini(pathPart, payload) {
   return res.json();
 }
 
-/** Media for one analysis: an uploaded key frame (data URL) or media the server fetched for an Instagram share. */
+/** A small key frame from a user upload. */
 function mediaParts(input) {
   const parts = [];
   const m = typeof input.imageDataUrl === 'string' ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(input.imageDataUrl) : null;
   if (m && m[2].length < 8_000_000) parts.push({ text: 'ATTACHED MEDIA (image the user uploaded):' }, { inlineData: { mimeType: m[1], data: m[2] } });
-  pruneMedia();
-  const cached = input.dmMid ? mediaCache.get(String(input.dmMid)) : null;
-  if (cached) parts.push({ text: `ATTACHED MEDIA (${cached.mime.startsWith('video') ? 'video' : 'image'} fetched from the Instagram share):` }, { inlineData: { mimeType: cached.mime, data: cached.b64 } });
   return parts;
 }
 
@@ -144,12 +135,18 @@ async function embed(text) {
 }
 
 // ---------- Instagram inbox ----------
-const mediaCache = new Map(); // mid -> { mime, b64, at }, kept in memory for one hour
 const inboxFile = path.join(DATA_DIR, 'inbox.json');
 let inbox = [];
 try {
-  inbox = JSON.parse(fs.readFileSync(inboxFile, 'utf8')).map((item) => item.mediaFetch === 'pending' ? { ...item, mediaFetch: 'interrupted' } : item);
+  inbox = JSON.parse(fs.readFileSync(inboxFile, 'utf8')).map(keepLinkAndNote);
 } catch { inbox = []; }
+function keepLinkAndNote(item) {
+  const { id, mid, receivedAt, kind, note, noteMid, permalink, taken, type, parentMid, text } = item;
+  return type === 'note'
+    ? { id, type, parentMid, text, receivedAt, taken }
+    : { id, mid, receivedAt, kind, note, noteMid, permalink: instagramPermalink(permalink), taken };
+}
+
 const saveInbox = () => {
   try {
     pruneInbox();
@@ -165,47 +162,13 @@ const saveInbox = () => {
 const lastBySender = new Map(); // senderId -> { itemId, at }
 const NOTE_WINDOW_MS = 10 * 60 * 1000;
 const READY_AFTER_MS = 20_000; // wait a little so a note typed right after the share can travel with it
-const stats = { webhookPosts: 0, captures: 0, mediaFetchOk: 0, mediaFetchFailed: 0, repliesSent: 0, bad: 0 };
-let lastFetchResult = 'none yet'; // status class only, never a url
+const stats = { webhookPosts: 0, captures: 0, repliesSent: 0, bad: 0 };
+if (inbox.length) saveInbox();
 
 /** Anything not collected within 24 hours is dropped, so the server never becomes a store of people's saves. */
 function pruneInbox() {
   const cut = Date.now() - 24 * 3_600_000;
   inbox = inbox.filter((i) => Date.parse(i.receivedAt) >= cut);
-}
-
-function pruneMedia() {
-  const cut = Date.now() - 3_600_000;
-  for (const [k, v] of mediaCache) if (v.at < cut) mediaCache.delete(k);
-  while (mediaCache.size > 20) mediaCache.delete(mediaCache.keys().next().value);
-}
-
-/** Meta documents the media url of a shared Reel or post but not whether a server may download it. This records what really happens. */
-async function fetchMedia(url) {
-  const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(25_000), headers: { 'user-agent': 'NeophiCapture/0.1' } });
-  const type = (res.headers.get('content-type') || '').split(';')[0].trim();
-  if (!res.ok) return { ok: false, why: `http_${res.status}` };
-  if (!/^(image\/(jpeg|png|webp)|video\/mp4)$/.test(type)) return { ok: false, why: `type_${type || 'unknown'}` };
-  const len = Number(res.headers.get('content-length') || 0);
-  if (len > MAX_MEDIA) return { ok: false, why: 'too_large' };
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_MEDIA) return { ok: false, why: 'too_large' };
-  return { ok: true, mime: type, b64: buf.toString('base64'), bytes: buf.length };
-}
-
-/** Ask cobalt for a direct media address. Returns an https/http address or null. Nothing is sent to cobalt except the link the user shared. */
-async function cobaltResolve(link) {
-  if (!COBALT_URL) return null;
-  let host;
-  try { host = new URL(link).hostname; } catch { return null; }
-  if (!COBALT_HOSTS.some((h) => host === h || host.endsWith('.' + h))) return null;
-  const headers = { accept: 'application/json', 'content-type': 'application/json', ...(COBALT_KEY ? { authorization: `Api-Key ${COBALT_KEY}` } : {}) };
-  const r = await fetch(`${COBALT_URL}/`, { method: 'POST', headers, body: JSON.stringify({ url: link, videoQuality: '480', downloadMode: 'auto', filenameStyle: 'basic' }), signal: AbortSignal.timeout(30_000) });
-  if (!r.ok) return null;
-  const j = await r.json();
-  if (j.status === 'tunnel' || j.status === 'redirect') return typeof j.url === 'string' ? j.url : null;
-  if (j.status === 'picker' && Array.isArray(j.picker)) { const first = j.picker.find((x) => x.type === 'video') ?? j.picker[0]; return typeof first?.url === 'string' ? first.url : null; }
-  return null; // 'error', 'local-processing' and anything else: honest failure, we keep link and caption only
 }
 
 async function replyTo(senderId, text) {
@@ -234,37 +197,30 @@ function rawAttachment(body, mid) {
   return { attachmentType: null, payloadKeys: [], unsupported: false };
 }
 
-/** What Meta really sent, for the real-device test matrix: attachment type, payload key names, the url's host only, and what the fetch produced. Never urls, titles or notes. */
+/** Diagnostic shape only. Raw payload values are discarded. */
 const shapes = [];
 function recordShape(c, item) {
   let host = null;
   try { host = c.mediaUrl ? new URL(c.mediaUrl).host : null; } catch { host = 'unparseable'; }
-  shapes.push({ at: item.receivedAt, attachmentType: c.attachmentType, kind: c.kind, payloadKeys: c.payloadKeys, urlHost: host, hasTitle: Boolean(c.title), unsupported: Boolean(c.unsupported), mediaFetch: item.mediaFetch, mime: item.mediaMime ?? null, ingest: item.ingest, via: item.via ?? null, cobalt: item.cobalt ?? null });
+  shapes.push({ at: item.receivedAt, attachmentType: c.attachmentType, kind: c.kind, payloadKeys: c.payloadKeys, urlHost: host, hasTitle: Boolean(c.title), unsupported: Boolean(c.unsupported), hasPermalink: Boolean(item.permalink) });
   while (shapes.length > 60) shapes.shift();
 }
 
 async function handleCapture(c, body) {
   if (inbox.some((i) => i.mid === c.mid)) return;
   Object.assign(c, rawAttachment(body, c.mid));
-  const item = { id: c.mid + ':' + (inbox.length + 1), mid: c.mid, receivedAt: new Date().toISOString(), kind: c.kind, title: c.title, note: c.note, noteMid: c.noteMid, permalink: instagramPermalink(c.mediaUrl), ladder: c.ladder, hasMediaLink: Boolean(c.mediaUrl), mediaFetch: c.mediaUrl ? 'pending' : 'no_link', taken: false };
-  inbox.push(item); lastBySender.set(c.senderId, { itemId: item.id, at: Date.now() }); saveInbox(); stats.captures++;
-  if (c.mediaUrl) {
-    try {
-      let m = await fetchMedia(c.mediaUrl);
-      if (!m.ok && COBALT_URL) {
-        try { const direct = await cobaltResolve(c.mediaUrl); if (direct && /^https?:\/\//.test(direct)) { const viaCobalt = await fetchMedia(direct); if (viaCobalt.ok) { m = viaCobalt; item.via = 'cobalt'; } else item.cobalt = viaCobalt.why; } else item.cobalt = 'no_media'; } catch { item.cobalt = 'error'; }
-      }
-      if (m.ok) { mediaCache.set(c.mid, { mime: m.mime, b64: m.b64, at: Date.now() }); pruneMedia(); item.mediaFetch = 'ok'; item.mediaMime = m.mime; item.mediaBytes = m.bytes; stats.mediaFetchOk++; lastFetchResult = 'ok'; }
-      else { item.mediaFetch = m.why; stats.mediaFetchFailed++; lastFetchResult = m.why; }
-    } catch { item.mediaFetch = 'error'; stats.mediaFetchFailed++; lastFetchResult = 'error'; }
-    item.ladder = item.mediaFetch === 'ok' ? 'media_fetched' : item.ladder;
-  }
-  // Three honest ingestion states (research, 20 Nov): the media bytes were really fetched, only a link and caption arrived, or nothing usable did.
-  item.ingest = item.mediaFetch === 'ok' ? 'full_media' : c.unsupported || (!c.mediaUrl && !c.title) ? 'unsupported' : 'link_metadata';
+  const item = keepLinkAndNote({ id: c.mid + ':' + (inbox.length + 1), mid: c.mid, receivedAt: new Date().toISOString(), kind: c.kind, note: c.note, noteMid: c.noteMid, permalink: c.mediaUrl, taken: false });
+  // A CDN attachment without a public permalink cannot become a link save. Keep the
+  // sender's own note if one was provided, including when it arrives in a later delivery.
+  inbox.push(item);
+  lastBySender.set(c.senderId, { itemId: item.id, at: Date.now() });
+  if (!saveInbox()) return;
+  stats.captures++;
   recordShape(c, item);
-  saveInbox();
   if (IG_REPLY) {
-    try { if (await replyTo(c.senderId, item.mediaFetch === 'ok' ? 'Saved to your Neophi memory. Reply here with why you saved it, in your own words.' : 'Got it, saved. Reply here with why you saved it, in your own words.')) stats.repliesSent++; } catch { /* a reply is a courtesy */ }
+    try {
+      if (await replyTo(c.senderId, item.permalink ? 'Link saved. Reply here with why you saved it, in your own words.' : 'This share did not include a public post link. Share the link directly from the post to save it.')) stats.repliesSent++;
+    } catch { /* a reply is a courtesy */ }
   }
 }
 
@@ -276,7 +232,7 @@ function relayAuthorised(req) {
 }
 const readyItems = () => {
   pruneInbox();
-  const ready = (item) => item.mediaFetch !== 'pending' && (item.note || Date.now() - Date.parse(item.receivedAt) >= READY_AFTER_MS);
+  const ready = (item) => (item.note || Date.now() - Date.parse(item.receivedAt) >= READY_AFTER_MS);
   const awaitingParent = new Set(inbox.filter((item) => item.mid && !item.taken && !ready(item)).map((item) => item.mid));
   const items = inbox.filter((item) => !item.taken && (item.type === 'note' ? !awaitingParent.has(item.parentMid) : ready(item)));
   for (const item of items) item.offered = true;
@@ -284,7 +240,7 @@ const readyItems = () => {
 };
 
 let relayBusy = false;
-const relayState = { lastPoll: 'never', pulled: 0, mediaPulled: 0 };
+const relayState = { lastPoll: 'never', pulled: 0 };
 async function relayPull() {
   if (relayBusy || !RELAY_URL || !RELAY_TOKEN) return;
   relayBusy = true;
@@ -296,14 +252,7 @@ async function relayPull() {
     const done = [];
     for (const it of items) {
       if (!inbox.some((x) => x.id === it.id)) {
-        if (it.mediaFetch === 'ok' && it.mid) {
-          try {
-            const m = await fetch(`${RELAY_URL}/relay/media/${encodeURIComponent(it.mid)}`, { headers, signal: AbortSignal.timeout(30_000) });
-            if (m.ok) { const j = await m.json(); mediaCache.set(it.mid, { mime: j.mime, b64: j.b64, at: Date.now() }); pruneMedia(); relayState.mediaPulled++; }
-          } catch { /* the save still imports; it is analysed from the caption */ }
-        }
-        const mediaFetch = it.mediaFetch === 'ok' && !mediaCache.has(it.mid) ? 'relay_media_unavailable' : it.mediaFetch;
-        inbox.push({ ...it, taken: false, mediaFetch });
+        inbox.push(keepLinkAndNote({ ...it, taken: false }));
         relayState.pulled++;
       }
       done.push(it.id);
@@ -353,15 +302,10 @@ export const server = http.createServer(async (req, res) => {
       if (!relayAuthorised(req)) return send(res, 403, { error: 'forbidden' });
       if (url.pathname === '/relay/shapes' && req.method === 'GET') return send(res, 200, { shapes });
       if (url.pathname === '/relay/inbox' && req.method === 'GET') return send(res, 200, { items: readyItems() });
-      if (url.pathname.startsWith('/relay/media/') && req.method === 'GET') {
-        pruneMedia();
-        const c = mediaCache.get(decodeURIComponent(url.pathname.slice('/relay/media/'.length)));
-        return c ? send(res, 200, { mime: c.mime, b64: c.b64 }) : send(res, 404, { error: 'gone' });
-      }
       if (url.pathname === '/relay/ack' && req.method === 'POST') {
         const { ids } = JSON.parse((await readBody(req)).toString('utf8'));
         let n = 0;
-        for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.title = null; i.note = null; i.text = null; i.permalink = null; mediaCache.delete(i.mid); n++; } // the laptop holds it now: this host keeps no words and no media
+        for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the laptop holds it now
         pruneInbox(); saveInbox();
         return send(res, 200, { acknowledged: n });
       }
@@ -372,11 +316,15 @@ export const server = http.createServer(async (req, res) => {
 
     if (url.pathname === '/api/health') {
       const base = { ok: true, gemini: LIVE, provider: USE_VERTEX ? 'vertex' : KEY ? 'ai-studio-key' : 'none', analysisModel: ANALYSIS_MODEL, embeddingModel: EMBEDDING_MODEL };
-      return send(res, 200, local ? { ...base, instagram: { webhookConfigured: Boolean(VERIFY_TOKEN && APP_SECRET), autoReply: IG_REPLY, inboxSize: inbox.filter((i) => !i.taken).length, ...stats, lastMediaFetch: lastFetchResult, relay: RELAY_URL ? relayState : 'off' }, upMinutes: Math.round((Date.now() - startedAt) / 60000) } : { ok: true }, origin);
+      return send(res, 200, local ? { ...base, instagram: { webhookConfigured: Boolean(VERIFY_TOKEN && APP_SECRET), autoReply: IG_REPLY, inboxSize: inbox.filter((i) => !i.taken).length, ...stats, relay: RELAY_URL ? relayState : 'off' }, upMinutes: Math.round((Date.now() - startedAt) / 60000) } : { ok: true }, origin);
     }
     if (url.pathname === '/api/analyse' && req.method === 'POST') {
       if (!LIVE) return send(res, 503, { error: 'Gemini is not configured on this server' }, origin);
       const { input } = JSON.parse((await readBody(req, 9_000_000)).toString('utf8'));
+      if (input?.dmMid || (typeof input?.url === 'string' && URL.canParse(input.url) &&
+          /(^|\.)(instagram\.com|instagr\.am|facebook\.com|fb\.com|fb\.watch|fb\.me|fbsbx\.com)\.?$/i.test(new URL(input.url).hostname))) {
+        return send(res, 422, { error: 'Meta posts are saved as links only' }, origin);
+      }
       const out = await analyse(input ?? {});
       return send(res, 200, { raw: out.raw, usage: out.usage, withMedia: out.withMedia }, origin);
     }
@@ -396,7 +344,7 @@ export const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/inbox/ack' && req.method === 'POST') {
       const { ids } = JSON.parse((await readBody(req)).toString('utf8'));
       let n = 0;
-      for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.title = null; i.note = null; i.text = null; i.permalink = null; n++; } // the app now holds the save: the server keeps no words of it
+      for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the app now holds the save: the server keeps no words of it
       pruneInbox();
       saveInbox();
       return send(res, 200, { acknowledged: n }, origin);
