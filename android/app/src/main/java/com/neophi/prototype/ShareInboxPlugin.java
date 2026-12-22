@@ -123,14 +123,15 @@ public class ShareInboxPlugin extends Plugin {
     @PluginMethod
     public void pending(PluginCall call) {
         JSArray items = new JSArray();
-        queue(getContext()).getAll().forEach((id, raw) -> {
-            if (!(raw instanceof String text)) return;
+        for (var entry : queue(getContext()).getAll().entrySet()) {
+            if (!(entry.getValue() instanceof String text)) continue;
+            String id = entry.getKey();
             try {
                 items.put(new JSObject(text).put("id", id));
             } catch (JSONException error) {
                 items.put(new JSObject().put("id", id).put("url", text));
             }
-        });
+        }
         call.resolve(new JSObject().put("items", items));
     }
 
