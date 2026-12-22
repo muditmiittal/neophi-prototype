@@ -83,8 +83,15 @@ export interface Memory {
   resurfaceSnoozedUntil?: string;
   resurfaceDoneAt?: string;
   reminderNotifiedAt?: string;
+  /**
+   * Inbox triage. New saves and imports start as 'inbox'; the user keeps, moves or archives them.
+   * Missing on saves made before the Inbox existed (see `inInbox` in src/lib/inbox.ts).
+   */
+  triage?: TriageState;
   ledger: LedgerEntry[];
 }
+
+export type TriageState = 'inbox' | 'kept' | 'archived';
 
 export interface Category {
   id: string;

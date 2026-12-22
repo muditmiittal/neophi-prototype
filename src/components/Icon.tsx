@@ -34,6 +34,7 @@ const PATHS = {
   book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM5 17a3 3 0 0 1 3-3h11',
   play: 'M8 5l11 7-11 7z',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  inbox: 'M4 13l2.5-8h11L20 13v6H4v-6zM4 13h5l1 2h4l1-2h5',
 } as const;
 
 export type IconName = keyof typeof PATHS;

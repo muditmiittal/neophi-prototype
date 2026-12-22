@@ -13,7 +13,7 @@ export function dueToday(at: string | null | undefined, now: Date): boolean {
 }
 
 export function eligible(m: Memory, now: Date): boolean {
-  return !m.private && !m.resurfaceDoneAt && !(m.resurfaceSnoozedUntil && Date.parse(m.resurfaceSnoozedUntil) > now.getTime());
+  return !m.private && m.triage !== 'archived' && !m.resurfaceDoneAt && !(m.resurfaceSnoozedUntil && Date.parse(m.resurfaceSnoozedUntil) > now.getTime());
 }
 
 export function resurfaceReasons(m: Memory, memories: Memory[], now: Date): string[] {

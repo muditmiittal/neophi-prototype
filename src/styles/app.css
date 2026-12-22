@@ -1534,3 +1534,30 @@
 }
 .today-words { display: grid; gap: 5px; }
 .today-words .label { margin: 0; }
+
+/* Inbox triage */
+.app-nav a { position: relative; }
+.nav-count { min-width: 1.5em; padding: 0 6px; border-radius: 999px; background: var(--paper-deep); color: var(--ink); font-size: .74rem; font-weight: 650; text-align: center; line-height: 1.5; }
+@media (max-width: 820px) { .nav-count { position: absolute; top: 0; inset-inline-end: 2px; font-size: .64rem; } }
+.inbox { max-width: 760px; margin: auto; display: grid; gap: 16px; }
+.inbox-progress { display: flex; align-items: center; gap: 12px; margin: 0; font-weight: 600; }
+.inbox-bar { flex: 1; height: 4px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.inbox-bar > span { display: block; height: 100%; background: var(--teal); transition: width 200ms var(--ease); }
+.inbox-card { padding: 22px; display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 20px; touch-action: pan-y; overflow-wrap: anywhere; }
+.inbox-pic { display: block; }
+.inbox-body { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.inbox-body h2 { font-family: var(--display); font-size: 1.4rem; margin: 0; }
+.inbox-url { margin: 0; font-size: .85rem; color: var(--ink-soft); }
+.inbox-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; }
+.inbox-actions .btn { min-height: 44px; }
+.inbox-move { display: flex; gap: 8px; flex: 1; justify-content: center; min-width: 0; }
+.inbox-move label { min-width: 0; flex: 0 1 240px; }
+.inbox-move .select { width: 100%; min-height: 44px; }
+.inbox-status { min-height: 1.5em; margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.inbox-hint { margin: 0; }
+@media (max-width: 600px) {
+  .inbox-card { grid-template-columns: minmax(0, 1fr); }
+  .inbox-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .inbox-move { grid-column: 1 / -1; order: -1; }
+}
+@media (prefers-reduced-motion: reduce) { .inbox-bar > span { transition: none; } }

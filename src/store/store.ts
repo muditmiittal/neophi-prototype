@@ -7,6 +7,8 @@ import type { AnalyseInput, LocalImageFacts, SourceAccessState } from '../ai/typ
 import { SAMPLE_CATEGORIES, SAMPLE_PROJECTS, SAMPLE_SAVES, sampleDate, type SampleSave } from '../data/sample/saves';
 import { placeMemory, whyFor } from '../lib/categorise';
 import { snoozeUntil } from '../lib/resurface';
+import { normaliseUrl } from '../lib/urls';
+import { applyTriage, undoTriage, type TriageAction, type TriageUndo } from '../lib/inbox';
 import { chipLabel } from '../lib/reason';
 import type { AppState, Category, IntentChip, LedgerEntry, Memory, Platform, Project, Rule, Settings } from './types';
 
@@ -181,16 +183,7 @@ export interface CaptureInput {
   dm?: { mid: string; kind: 'ig_reel' | 'ig_post' | 'other'; caption: string | null; hasMediaLink: boolean; live?: boolean; mediaFetch?: string };
 }
 
-export function normaliseUrl(raw: string): string {
-  try {
-    const u = new URL(raw.trim());
-    u.hash = '';
-    for (const k of [...u.searchParams.keys()]) if (/^(utm_|igsh|igshid|si$|fbclid)/.test(k)) u.searchParams.delete(k);
-    return u.toString().replace(/\/$/, '');
-  } catch {
-    return raw.trim();
-  }
-}
+export { normaliseUrl };
 
 function platformOf(url?: string): Platform {
   if (!url) return 'upload';
@@ -288,6 +281,7 @@ export function capture(input: CaptureInput): CaptureResult {
     projectIds: [],
     momentPins: [],
     reminderAt: null,
+    triage: 'inbox',
     ledger,
   };
   set((s) => ({ ...s, onboarded: true, memories: [memory, ...s.memories] }));
@@ -402,7 +396,7 @@ export const deleteAll = () => {
 
 export function moveMemory(id: string, categoryId: string | null) {
   const name = categoryId ? state.categories.find((c) => c.id === categoryId)?.name : 'Not sure yet';
-  patchMemory(id, (m) => ({ ...m, categoryId, categoryPinned: true, ledger: [...m.ledger, entry('you', `You moved it to "${name}". It stays there: automatic sorting will not move it.`)] }));
+  patchMemory(id, (m) => ({ ...m, categoryId, categoryPinned: true, triage: m.triage === 'inbox' ? 'kept' : m.triage, ledger: [...m.ledger, entry('you', `You moved it to "${name}". It stays there: automatic sorting will not move it.`)] }));
 }
 
 export function undoLedger(memoryId: string, entryId: string) {
@@ -451,6 +445,24 @@ export function toggleProject(id: string, projectId: string) {
     const has = m.projectIds.includes(projectId);
     return { ...m, projectIds: has ? m.projectIds.filter((p) => p !== projectId) : [...m.projectIds, projectId], ledger: [...m.ledger, entry('you', has ? `You removed it from the project "${name}".` : `You added it to the project "${name}".`)] };
   });
+}
+
+// ---------- inbox triage ----------
+
+/** Keep, move or archive one save from the Inbox. Returns what undo needs, or null if nothing changed. */
+export function triageMemory(id: string, action: TriageAction): TriageUndo | null {
+  const m = state.memories.find((x) => x.id === id);
+  if (!m) return null;
+  const { memory, undo } = applyTriage(m, action, { at: new Date().toISOString(), entryId: newId('l') });
+  if (undo) patchMemory(id, () => memory);
+  return undo;
+}
+
+/** Undoes the last triage action. Returns false if the memory is gone (for example, deleted since). */
+export function undoTriageAction(undo: TriageUndo): boolean {
+  if (!state.memories.some((m) => m.id === undo.memoryId)) return false;
+  patchMemory(undo.memoryId, (m) => undoTriage(m, undo, { at: new Date().toISOString(), entryId: newId('l') }));
+  return true;
 }
 
 // ---------- categories, projects, rules, settings ----------

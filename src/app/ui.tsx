@@ -107,6 +107,7 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
           <span>{fmtDate(m.createdAt)}</span>
           <span>{PLATFORM_LABEL[m.source.platform]}</span>
           {m.sample && <span className="stamp">Sample</span>}
+          {m.triage === 'archived' && <span className="stamp">Archived</span>}
           {!m.private && m.sourceNow !== 'available' && m.sourceNow !== 'user_provided' && m.sourceNow !== 'unsupported' && <span className="stamp stamp-warn">{STATE_COPY[m.sourceNow].stamp}</span>}
         </p>
         {!m.private && (

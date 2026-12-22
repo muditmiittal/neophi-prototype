@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { ThemeToggle, Wordmark } from '../components/SiteLayout';
+import { inboxQueue } from '../lib/inbox';
 import { storageFailed, useStore } from '../store/store';
 import { CommandPalette } from './CommandPalette';
 import { Detail } from './Detail';
+import { Inbox } from './Inbox';
 import { InboxSync } from './InboxSync';
 import { Today } from './Today';
 import { DeviceReminders } from './DeviceReminders';
@@ -61,6 +63,7 @@ export default function AppRoot() {
     navigate(`/app/search?q=${encodeURIComponent(q)}`);
   };
   const projectsOn = state.settings.features.projects;
+  const inboxCount = inboxQueue(state.memories).length;
 
   return (
     <ToastContext.Provider value={notify}>
@@ -78,6 +81,11 @@ export default function AppRoot() {
           </form>
           <nav className="app-nav" aria-label="App">
             <NavLink to="/app/today"><Icon name="sun" /><span>Today</span></NavLink>
+            <NavLink to="/app/inbox" aria-label={inboxCount ? `Inbox, ${inboxCount} waiting` : 'Inbox'}>
+              <Icon name="inbox" />
+              <span>Inbox</span>
+              {inboxCount > 0 && <span className="nav-count tnum" aria-hidden="true">{inboxCount > 99 ? '99+' : inboxCount}</span>}
+            </NavLink>
             <NavLink to="/app/library">
               <Icon name="grid" />
               <span>Library</span>
@@ -122,6 +130,7 @@ export default function AppRoot() {
           <Routes>
             <Route index element={state.memories.length ? <Navigate to="/app/today" replace /> : <Library capture={false} />} />
             <Route path="today" element={<Today />} />
+            <Route path="inbox" element={<Inbox />} />
             <Route path="library" element={<Library capture={false} />} />
             <Route path="capture" element={<Library capture />} />
             <Route path="m/:id" element={<Detail />} />
