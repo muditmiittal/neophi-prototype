@@ -15,7 +15,7 @@ This plan uses [PRODUCT.md](../PRODUCT.md), [Today loop](TODAY_LOOP.md), [public
 | Library and source views | Browse categories, projects and detected platforms. Cards show available preview data or a plain fallback. |
 | Detail | Show link, exact user notes, tags, source status, optional screenshot and triage controls. Open supported Instagram and Facebook embeds only on request. |
 | Search | Query title, note, tags and URL with a platform filter. Preserve the prototype's existing date and evidence search. |
-| Settings | Import browser bookmarks offline, export the library as JSON or CSV, control features, and open the Pro placeholder. |
+| Settings | Import browser bookmarks offline, export the library as JSON or CSV, restore a JSON export, control features, and open the Pro placeholder. |
 | Pro | Show the Free and Pro tiers. Billing and cloud sync remain inactive in this build. |
 
 ## Data model
