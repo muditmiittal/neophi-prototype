@@ -70,7 +70,7 @@ export function PlainCard({ m, hero = false }: { m: Memory; hero?: boolean }) {
           {f.words}
         </span>
       ) : (
-        <span className="plain-words plain-none">No note</span>
+        <span className="plain-words plain-none">{f.platform === 'instagram' || f.platform === 'facebook' ? 'Link kept only (add your title or note)' : 'No preview from this site — link kept safely'}</span>
       )}
       <span className="plain-foot">
         {f.domain && <span className="plain-domain">{f.domain}</span>}
