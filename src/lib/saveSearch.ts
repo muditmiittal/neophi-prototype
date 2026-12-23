@@ -58,7 +58,9 @@ function buildIndex(memories: Memory[], categories: Category[]) {
   const dictionary = new Map<string, Map<Memory, number>>();
   const platforms = new Map<Platform, Memory[]>();
   const analyzed: Memory[] = [];
-  const sorted: Memory[] = [];
+  // Read while indexing, not on the first key press.
+  const byMeaning = new Map<string, Memory[]>();
+  const categoryMeanings = new Map(categories.map((c) => [c.id, concepts(c.name)]));
 
   for (const memory of memories) {
     const group = platforms.get(memory.source.platform);
@@ -66,7 +68,13 @@ function buildIndex(memories: Memory[], categories: Category[]) {
     else platforms.set(memory.source.platform, [memory]);
 
     if (memory.sample || memory.analysis) analyzed.push(memory);
-    else if (memory.chosenIntent || memory.categoryId) sorted.push(memory);
+    else if (memory.chosenIntent || memory.categoryId) {
+      for (const concept of new Set([...meanings(memory), ...(categoryMeanings.get(memory.categoryId ?? '') ?? [])])) {
+        const group = byMeaning.get(concept);
+        if (group) group.push(memory);
+        else byMeaning.set(concept, [memory]);
+      }
+    }
 
     let indexed = memoryTokenCache.get(memory);
     if (!indexed) {
@@ -159,12 +167,16 @@ function buildIndex(memories: Memory[], categories: Category[]) {
     return results.sort(compare);
   };
 
-  const categoryMeanings = new Map(categories.map((c) => [c.id, concepts(c.name)]));
   /** Saves the user sorted or gave a reason to, never analysed, that share every meaning in the query, or any of them. */
-  const alike = (terms: string[], share: 'every' | 'some') => (terms.length ? sorted : []).filter((memory) => {
-    const inCategory = memory.categoryId ? categoryMeanings.get(memory.categoryId) ?? [] : [];
-    return terms[share]((term) => meanings(memory).some((c) => sameConcept(term, c)) || inCategory.some((c) => sameConcept(term, c)));
-  });
+  const alike = (terms: string[], share: 'every' | 'some') => {
+    const shared = new Map<Memory, number>();
+    for (const term of terms) {
+      const found = new Set<Memory>();
+      for (const [concept, group] of byMeaning) if (sameConcept(term, concept)) for (const memory of group) found.add(memory);
+      for (const memory of found) shared.set(memory, (shared.get(memory) ?? 0) + 1);
+    }
+    return [...shared].filter(([, count]) => share === 'some' || count === terms.length).map(([memory]) => memory);
+  };
 
   return Object.assign(find, { analyzed, alike });
 }
