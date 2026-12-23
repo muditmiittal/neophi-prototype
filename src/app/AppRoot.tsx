@@ -1,11 +1,14 @@
+import { APP_NAME } from '../meta';
 import '../styles/app.css';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { ThemeToggle, Wordmark } from '../components/SiteLayout';
+import { hasFeature } from '../lib/entitlements';
+import { screenTitle, showsWelcome } from '../lib/firstRun';
 import { inboxQueue } from '../lib/inbox';
-import { storageFailed, useStore } from '../store/store';
+import { startStorage, storageConflict, storageFailed, storageReady, useStore } from '../store/store';
 import { CommandPalette } from './CommandPalette';
 import { Detail } from './Detail';
 import { Inbox } from './Inbox';
@@ -14,9 +17,11 @@ import { Today } from './Today';
 import { DeviceReminders } from './DeviceReminders';
 import { InstallHint } from './InstallHint';
 import { Library } from './Library';
+import { Paywall } from './Paywall';
 import { Onboarding } from './Onboarding';
 import { ProjectDetail, Projects } from './Projects';
 import { SearchPage } from './SearchPage';
+import { ShareCapture } from './ShareCapture';
 import { SettingsPage } from './SettingsPage';
 import { PlatformView } from './PlatformView';
 import { EmptyState, ToastContext, useOnline } from './ui';
@@ -36,13 +41,16 @@ export default function AppRoot() {
   const [q, setQ] = useState('');
 
   useEffect(() => {
-    document.title = 'Neophi: Today and your library';
+    void startStorage();
   }, []);
   useEffect(() => {
+    document.title = `${screenTitle(pathname)} · ${APP_NAME}`;
     if (!pathname.startsWith('/app/m/')) window.scrollTo(0, 0);
   }, [pathname]);
 
-  if (!state.onboarded && !pathname.startsWith('/app/capture')) return <><InstallHint /><Onboarding /></>;
+  if (!storageReady) return <p className="app-boot" role="status">Opening your library</p>;
+  const showOnboarding = showsWelcome(pathname, state);
+  const onSearchPage = pathname.startsWith('/app/search');
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -53,17 +61,18 @@ export default function AppRoot() {
 
   return (
     <ToastContext.Provider value={notify}>
-      <div className="app">
+      <ShareCapture notify={notify} />
+      {showOnboarding ? <><InstallHint /><Onboarding /></> : <div className="app">
         <a className="skip" href="#app-main">
           Skip to content
         </a>
-        <header className="app-bar">
-          <a href="/" className="brand" aria-label="Neophi, back to the site">
+        <header className={`app-bar${onSearchPage ? ' is-search-page' : ''}`}>
+          <a href="/" className="brand" aria-label={`${APP_NAME}, back to the site`}>
             <Wordmark />
           </a>
           <form className="app-search" role="search" onSubmit={onSearch}>
             <Icon name="search" />
-            <input className="input" type="search" placeholder="Half remember it? red shirt dance last month" aria-label="Search your library" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="input" type="search" placeholder="Search your saves" aria-label="Search your library" value={q} onChange={(e) => setQ(e.target.value)} />
           </form>
           <nav className="app-nav" aria-label="App">
             <NavLink to="/app/today"><Icon name="sun" /><span>Today</span></NavLink>
@@ -103,12 +112,14 @@ export default function AppRoot() {
 
         {!online && (
           <p className="app-banner" role="status">
-            <Icon name="offline" /> You are offline. Your library is on this device, so everything here still works. The Gemini server is not reachable until you are back online.
+            <Icon name="offline" /> You are offline. You can still save links and search your library.
           </p>
         )}
         {storageFailed && (
           <p className="app-banner app-banner-warn" role="alert">
-            <Icon name="question" /> This browser is not letting Neophi store data (storage is full or blocked). You can keep working, but nothing will be here after you close the tab. Export from Settings to keep a copy.
+            <Icon name="question" /> {storageConflict
+              ? 'Your library changed in another window. Export this session from Settings before reloading to pick up those changes.'
+              : 'Device storage is unavailable. Export from Settings to keep a copy of changes made in this session.'}
           </p>
         )}
 
@@ -118,13 +129,15 @@ export default function AppRoot() {
             <Route path="today" element={<Today />} />
             <Route path="inbox" element={<Inbox />} />
             <Route path="library" element={<Library capture={false} />} />
-            <Route path="capture" element={<Library capture />} />
+            <Route path="share" element={<p role="status">Saving shared link</p>} />
+            <Route path="capture" element={hasFeature('capture') ? <Library capture /> : <Navigate to="/app/library" replace />} />
             <Route path="m/:id" element={<Detail />} />
             <Route path="p/:platform" element={<PlatformView />} />
-            <Route path="search" element={<SearchPage />} />
+            <Route path="search" element={hasFeature('search') ? <SearchPage /> : <Navigate to="/app/library" replace />} />
             <Route path="projects" element={<Projects />} />
             <Route path="projects/:id" element={<ProjectDetail />} />
             <Route path="settings" element={<SettingsPage />} />
+            <Route path="pro" element={<Paywall />} />
             <Route
               path="*"
               element={
@@ -147,7 +160,7 @@ export default function AppRoot() {
         <div className="toast-region" aria-live="polite">
           {toast && <p className="toast">{toast}</p>}
         </div>
-      </div>
+      </div>}
     </ToastContext.Provider>
   );
 }

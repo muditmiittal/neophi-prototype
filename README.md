@@ -1,6 +1,6 @@
 # Neophi prototype
 
-A clickable prototype of Neophi: the public site and a demo app (library, capture, memory detail, projects, search, settings). Not in git by design. All saves in the demo are invented; pictures are drawings.
+A public-site prototype and a local-first save-anything app for Android, iOS and the browser. Built-in sample saves are synthetic. Change the display name in `app.config.json`.
 
 ## Run it (PowerShell, from this folder)
 ```powershell
@@ -15,7 +15,7 @@ $env:PORT = "4173"; node scripts/serve.mjs
 Open http://localhost:4173 (site) and http://localhost:4173/app (demo app; choose "Load the full sample library"). For development use `npm run dev`.
 
 ## What is mock and what is real
-- **Real:** the interface, the data model, the guard that keeps the user's words untouched (tests in `tests/guard.test.ts`), search over the sample data, export and delete, the ledger, local storage.
+- **Local:** capture, Inbox triage, previews when the source allows them, indexed search, bookmarks import, JSON and CSV exports, and the IndexedDB library.
 - **Mock:** the AI. By default a deterministic mock provider writes the analysis for the samples and simple rules for anything new.
 - **Optional real Gemini:** `server/index.mjs` calls `gemini-3.8-flash` and `gemini-embedding-2` (768 dimensions requested). It starts only with a key in your shell, never in a file:
 ```powershell
@@ -34,7 +34,11 @@ gcloud auth application-default login
 $env:NEOPHI_PROVIDER = "vertex"; $env:GOOGLE_CLOUD_PROJECT = "your-project-id"; node server/index.mjs
 ```
 `/api/health` then shows `"provider":"vertex"`.
-- **Instagram DM capture:** stub and test runbook only: `docs/META_CAPTURE.md`.
+- **Instagram DM capture:** optional development webhook for links and notes. See [Meta capture](docs/META_CAPTURE.md).
+
+## Mobile development
+
+Run `npm run mobile:sync` to build the web assets and update the Android and iOS projects. See [Foundation status](docs/STATUS.md) for native build requirements and share-sheet checks, and [Product plan](docs/PRODUCT_PLAN.md) for the app model and scope.
 
 ## Checks
 ```powershell

@@ -10,3 +10,5 @@ SCREENSHOTS/
 .env.*
 *.pem
 *.key
+
+dist-mobile/

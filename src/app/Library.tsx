@@ -1,9 +1,11 @@
+import { APP_NAME } from '../meta';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { resurface as dailyResurface } from '../lib/resurface';
+import { canGoBack } from '../lib/browser';
 import { insights } from '../lib/extras';
-import { platformSummary } from '../lib/platforms';
+import { PLATFORM_ORDER, PLATFORMS, platformSummary } from '../lib/platforms';
 import { fmtDate } from '../lib/reason';
 import { acceptCategory, addCategory, mergeCategory, moveMemory, pinCategory, projectFromCategory, renameCategory, seedSamples, updateSettings, useStore } from '../store/store';
 import { UNSORTED, type Memory, type Platform } from '../store/types';
@@ -12,6 +14,8 @@ import { EmptyState, MemoryCard, PlatformBadge, ReasonLine, useToast } from './u
 
 type DateFilter = 'any' | '7' | '30' | 'older';
 const PRIVATE = 'private';
+/** Cards drawn at a time, so a large bookmark import does not slow the phone down. */
+const PAGE = 60;
 
 export function Library({ capture }: { capture: boolean }) {
   const state = useStore();
@@ -39,6 +43,9 @@ export function Library({ capture }: { capture: boolean }) {
   const [resurfaced, setResurfaced] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newCat, setNewCat] = useState('');
+  const [addingCat, setAddingCat] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
 
   const orderedCats = useMemo(() => [...categories].sort((a, b) => Number(b.pinned) - Number(a.pinned)), [categories]);
   const count = (id: string) => memories.filter((m) => !m.private && m.categoryId === id).length;
@@ -126,14 +133,22 @@ export function Library({ capture }: { capture: boolean }) {
               </button>
             </li>
           )}
+          <li className="lib-addcat">
+            <button type="button" className="tab" aria-expanded={addingCat} onClick={() => setAddingCat((v) => !v)}>
+              <span>
+                <Icon name="plus" /> New category
+              </span>
+            </button>
+          </li>
         </ul>
         <form
-          className="lib-newcat"
+          className={`lib-newcat${addingCat ? ' is-open' : ''}`}
           onSubmit={(e) => {
             e.preventDefault();
             if (!newCat.trim()) return;
             setSel(addCategory(newCat));
             setNewCat('');
+            setAddingCat(false);
           }}
         >
           <input className="input" value={newCat} onChange={(e) => setNewCat(e.target.value)} placeholder="New category" aria-label="Name for a new category" maxLength={40} />
@@ -269,7 +284,7 @@ export function Library({ capture }: { capture: boolean }) {
         {sel === UNSORTED && (
           <div className="cat-panel index-card">
             <h2>Not sure yet</h2>
-            <p className="cat-why">Saves with too little to go on. Neophi leaves them here instead of forcing a category. Open one and move it by hand, or add a note.</p>
+            <p className="cat-why">Saves with too little to go on. {APP_NAME} leaves them here instead of forcing a category. Open one and move it by hand, or add a note.</p>
           </div>
         )}
         {sel === PRIVATE && (
@@ -279,15 +294,16 @@ export function Library({ capture }: { capture: boolean }) {
           </div>
         )}
 
-        <div className="lib-tools">
+        {memories.length > 0 && <div className="lib-tools">
+          <button type="button" className="chip lib-filter-toggle" aria-expanded={showFilters} aria-controls="lib-filters" onClick={() => setShowFilters((v) => !v)}>
+            <Icon name="list" /> {filtersOn ? 'Filters on' : 'Filters'}
+          </button>
+          <div id="lib-filters" className={`lib-filters${showFilters ? ' is-open' : ''}`}>
           <label className="field-inline">
             <span>Source</span>
             <select className="select" value={source} onChange={(e) => setSource(e.target.value as Platform | 'all')}>
               <option value="all">All sources</option>
-              <option value="instagram">Instagram</option>
-              <option value="youtube">YouTube</option>
-              <option value="web">Web pages</option>
-              <option value="upload">My uploads</option>
+              {PLATFORM_ORDER.map((id) => <option key={id} value={id}>{PLATFORMS[id].label}</option>)}
             </select>
           </label>
           <label className="field-inline">
@@ -302,6 +318,7 @@ export function Library({ capture }: { capture: boolean }) {
           <button type="button" className="chip" aria-pressed={hasNote} onClick={() => setHasNote((v) => !v)}>
             <Icon name="pen" /> Has my note
           </button>
+          </div>
           <span className="lib-tools-end">
             {settings.features.resurface && (
               <button type="button" className="btn btn-small btn-quiet" onClick={resurface}>
@@ -317,7 +334,7 @@ export function Library({ capture }: { capture: boolean }) {
               </button>
             </span>
           </span>
-        </div>
+        </div>}
 
         {back && (
           <div className="resurface index-card" role="status">
@@ -344,7 +361,7 @@ export function Library({ capture }: { capture: boolean }) {
 
         {memories.length === 0 ? (
           <EmptyState title="Your library is empty">
-            <p>Save a link or upload a screenshot, and say why if you like. Neophi does the sorting.</p>
+            <p>Save a link or upload a screenshot, and say why if you like. {APP_NAME} does the sorting.</p>
             <p className="empty-actions">
               <Link className="btn btn-primary" to="/app/capture">
                 <Icon name="plus" /> Save your first one
@@ -378,10 +395,17 @@ export function Library({ capture }: { capture: boolean }) {
               )}
             </p>
             <div className={`mgrid mgrid-${settings.view}`}>
-              {shown.map((m) => (
+              {shown.slice(0, limit).map((m) => (
                 <MemoryCard key={m.id} m={m} categories={categories} projects={projects} view={settings.view} />
               ))}
             </div>
+            {shown.length > limit && (
+              <p className="lib-more">
+                <button type="button" className="btn" onClick={() => setLimit((n) => n + PAGE)}>
+                  Show more ({shown.length - limit} left)
+                </button>
+              </p>
+            )}
             {memories.length < 6 && (
               <p className="lib-more hint">
                 Want to see sorting and search with more in it?{' '}
@@ -394,7 +418,7 @@ export function Library({ capture }: { capture: boolean }) {
         )}
       </section>
 
-      {capture && <CaptureSheet onClose={() => navigate('/app/library')} />}
+      {capture && <CaptureSheet onClose={() => (canGoBack() ? navigate(-1) : navigate('/app/library', { replace: true }))} />}
     </div>
   );
 }

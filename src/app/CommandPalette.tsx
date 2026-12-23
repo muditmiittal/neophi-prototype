@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
-import { search } from '../lib/search';
+import { indexSaves, searchLibrary } from '../lib/saveSearch';
 import { useStore } from '../store/store';
 
 interface Item {
@@ -15,6 +15,7 @@ interface Item {
 export function CommandPalette() {
   const navigate = useNavigate();
   const { memories, categories } = useStore();
+  const index = useMemo(() => indexSaves(memories), [memories]);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
@@ -82,7 +83,7 @@ export function CommandPalette() {
     const q = query.trim();
     if (!q) return pages;
     const lower = q.toLowerCase();
-    const hits: Item[] = search(q, memories, categories)
+    const hits: Item[] = searchLibrary(q, memories, categories, index)
       .slice(0, 7)
       .map((h) => ({
         id: `m-${h.memory.id}`,
@@ -93,7 +94,7 @@ export function CommandPalette() {
     const matchedPages = pages.filter((p) => p.label.toLowerCase().includes(lower));
     return [...hits, ...matchedPages, { id: 'q-search', label: `Search the library for "${q}"`, hint: 'Search', run: go(`/app/search?q=${encodeURIComponent(q)}`) }];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, memories, categories]);
+  }, [query, memories, categories, index]);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {

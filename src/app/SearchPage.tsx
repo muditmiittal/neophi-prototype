@@ -5,7 +5,10 @@ import { cosine } from '../ai/text';
 import { Icon } from '../components/Icon';
 import { memoryText } from '../lib/categorise';
 import { fmtDate } from '../lib/reason';
-import { parseQuery, search, type MatchLane } from '../lib/search';
+import { platformSummary, parsePlatform } from '../lib/platforms';
+import { indexSaves, searchLibrary } from '../lib/saveSearch';
+import { type MatchLane } from '../lib/search';
+import { isMeta } from '../lib/urls';
 import { useStore } from '../store/store';
 import { EmptyState, Thumb } from './ui';
 
@@ -19,6 +22,9 @@ const LANE_CLASS: Record<MatchLane, string> = {
   'Close in meaning': 'ai',
   When: 'when',
   Category: 'when',
+  Title: 'source',
+  Tags: 'you',
+  Link: 'source',
 };
 
 // Embeddings from the Gemini server, cached for the session only.
@@ -28,6 +34,15 @@ export function SearchPage() {
   const { memories, categories, settings } = useStore();
   const [params, setParams] = useSearchParams();
   const q = params.get('q') ?? '';
+  const platform = parsePlatform(params.get('platform') ?? undefined) ?? undefined;
+  const platforms = useMemo(() => platformSummary(memories), [memories]);
+  const index = useMemo(() => indexSaves(memories), [memories]);
+  const updateQuery = (query: string, source: string | undefined = platform) => {
+    const next = new URLSearchParams();
+    if (query.trim()) next.set('q', query.trim());
+    if (source) next.set('platform', source);
+    setParams(next);
+  };
   const [text, setText] = useState(q);
   const [semantic, setSemantic] = useState<Map<string, number> | undefined>();
   const [semanticNote, setSemanticNote] = useState('');
@@ -44,7 +59,7 @@ export function SearchPage() {
       try {
         const qv = await provider.embed(q);
         const scores = new Map<string, number>();
-        for (const m of memories.filter((x) => !x.private)) {
+        for (const m of memories.filter((x) => !x.private && !isMeta(x.source.platform))) {
           const key = `${m.id}:${m.analysedAt ?? ''}`;
           let v = vectors.get(key);
           if (!v) vectors.set(key, (v = await provider.embed(memoryText(m))));
@@ -63,8 +78,7 @@ export function SearchPage() {
     };
   }, [q, settings.provider, memories]);
 
-  const results = useMemo(() => search(q, memories, categories, new Date(), semantic), [q, memories, categories, semantic]);
-  const parsed = useMemo(() => parseQuery(q), [q]);
+  const results = useMemo(() => searchLibrary(q, memories, categories, index, platform, semantic), [q, memories, categories, index, platform, semantic]);
 
   return (
     <div className="search">
@@ -74,41 +88,50 @@ export function SearchPage() {
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
-          setParams(text.trim() ? { q: text.trim() } : {});
+          updateQuery(text);
         }}
       >
         <Icon name="search" />
-        <input className="input" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type what you remember, in any mix of English and Hindi" aria-label="What do you remember?" autoFocus />
+        <input className="input" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Anything you recall" aria-label="What do you remember?" autoFocus />
         <button className="btn btn-primary" type="submit">
           Search
         </button>
       </form>
-      <p className="search-examples">
+      <label className="search-platform">
+        <span>Platform</span>
+        <select className="select" value={platform ?? ''} onChange={(event) => updateQuery(text, event.target.value)}>
+          <option value="">All platforms</option>
+          {platforms.map(({ platform: id, label }) => <option key={id} value={id}>{label}</option>)}
+        </select>
+      </label>
+      {!q.trim() && memories.some((m) => m.sample) && <p className="search-examples">
         <span className="hint">Try</span>
         {EXAMPLES.map((e) => (
-          <button key={e} type="button" className="chip" onClick={() => setParams({ q: e })}>
+          <button key={e} type="button" className="chip" onClick={() => updateQuery(e)}>
             {e}
           </button>
         ))}
-      </p>
+      </p>}
 
-      {!q.trim() ? (
+      {memories.length === 0 ? (
+        <EmptyState title="Nothing saved yet" icon="search">
+          <p>Once you save a few things, you can find them here by whatever you remember, in English, Hindi or a mix.</p>
+          <Link className="btn btn-primary" to="/app/capture">
+            <Icon name="plus" /> Save something
+          </Link>
+        </EmptyState>
+      ) : !q.trim() && !platform ? (
         <EmptyState title="Describe it the way you remember it" icon="search">
-          <p>A colour, a word from your note, roughly when. Neophi looks in your words first, then in what the source shows, then in its own suggestions, and tells you which one matched.</p>
+          <p>Search a title, note, tag or link, or choose a platform.</p>
         </EmptyState>
       ) : results.length === 0 ? (
         <EmptyState title="Nothing matched" icon="search">
-          <p>
-            Neophi looked for {parsed.terms.length ? parsed.terms.map((t) => `"${t}"`).join(', ') : 'any save'}
-            {parsed.time ? ` saved ${parsed.time.label}` : ''} in your notes, the captions, what each source shows and the AI suggestions. Private memories are matched on your note only.
-          </p>
-          <p>Try fewer words, or a word you might have typed in your note.</p>
+          <p>Try a different word or platform.</p>
         </EmptyState>
       ) : (
         <>
           <p className="hint" role="status">
-            {results.length} {results.length === 1 ? 'result' : 'results'}. Understood as: {parsed.terms.map((t) => `"${t}"`).join(', ') || 'any save'}
-            {parsed.time ? `, saved ${parsed.time.label}` : ''}. {semanticNote || 'Word matching in this browser; no model was called.'}
+            {results.length} {results.length === 1 ? 'result' : 'results'}. {semanticNote}
           </p>
           <ol className="results">
             {results.map(({ memory: m, reasons }) => (
@@ -125,7 +148,7 @@ export function SearchPage() {
                     <span>{categories.find((c) => c.id === m.categoryId)?.name ?? (m.private ? 'Private' : 'Not sure yet')}</span>
                     {m.sample && <span className="stamp">Sample</span>}
                   </p>
-                  <div className="result-why">
+                  {reasons.length > 0 && <div className="result-why">
                     <h3>Why this matched</h3>
                     <ul>
                       {reasons.map((r, i) => (
@@ -135,7 +158,7 @@ export function SearchPage() {
                         </li>
                       ))}
                     </ul>
-                  </div>
+                  </div>}
                 </div>
               </li>
             ))}

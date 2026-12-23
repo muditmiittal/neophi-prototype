@@ -96,7 +96,8 @@ describe('the platform view list', () => {
       { platform: 'youtube', label: 'YouTube', count: 1 },
     ]);
     expect(parsePlatform('instagram')).toBe('instagram');
-    expect(parsePlatform('tiktok')).toBeNull();
+    expect(parsePlatform('tiktok')).toBe('tiktok');
+    expect(parsePlatform('unknown')).toBeNull();
     expect(parsePlatform(undefined)).toBeNull();
   });
 });
@@ -107,10 +108,10 @@ describe('platform colours', () => {
     const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r + 0.7152 * g + 0.0722 * b;
   };
-  const css = readFileSync(new URL('../src/styles/app.css', import.meta.url), 'utf8');
-  const colours = [...css.matchAll(/\[data-platform='(\w+)'\] \{ --pf: (#[0-9a-f]{6}); \}/g)].map((x) => [x[1], x[2]] as const);
-  it('defines one colour per platform', () => {
-    expect(colours.map((c) => c[0]).sort()).toEqual(['instagram', 'upload', 'web', 'youtube']);
+  const css = readFileSync(new URL('../src/styles/theme.css', import.meta.url), 'utf8');
+  const colours = [...css.matchAll(/--source-([a-z]+): (#[0-9a-f]{6});/g)].map((x) => [x[1], x[2]] as const);
+  it('defines theme tokens for the source bands', () => {
+    expect(colours.map((c) => c[0]).sort()).toEqual(['social', 'upload', 'video', 'web']);
   });
   it.each(colours)('%s band passes 4.5:1 with white text', (_p, hex) => {
     expect((1 + 0.05) / (lum(hex) + 0.05)).toBeGreaterThanOrEqual(4.5);

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { GEMINI_SERVER } from '../ai/provider';
-import { attachDmNote, capture, getState, storageFailed } from '../store/store';
+import { attachDmNote, capture, flushLocal, getState } from '../store/store';
 
 interface InboxItem {
   id: string;
@@ -8,12 +8,9 @@ interface InboxItem {
   mid?: string;
   parentMid?: string;
   kind?: 'ig_reel' | 'ig_post' | 'other';
-  title?: string | null;
   note?: string | null;
   text?: string;
-  hasMediaLink?: boolean;
   permalink?: string | null;
-  mediaFetch?: string;
 }
 
 /** Pulls live Instagram DM captures from the local Neophi server into the library. Silent when the server is not running. */
@@ -37,12 +34,13 @@ export function InboxSync({ notify }: { notify: (text: string) => void }) {
             continue;
           }
           if (!it.mid || !it.kind) continue;
+          if (!it.permalink && !it.note) { taken.push(it.id); continue; }
           const settings = getState().settings;
-          const result = capture({ url: it.permalink ?? undefined, note: it.note ?? '', noteLanguage: settings.noteLanguage, chosenIntent: null, isPrivate: false, channel: 'dm', dm: { mid: it.mid, kind: it.kind, caption: it.title ?? null, hasMediaLink: Boolean(it.hasMediaLink), live: true, mediaFetch: it.mediaFetch } });
+          const result = capture({ url: it.permalink ?? undefined, note: it.note ?? '', noteLanguage: settings.noteLanguage, chosenIntent: null, isPrivate: false, channel: 'dm', dm: { mid: it.mid, kind: it.kind } });
           taken.push(it.id);
           if (!result.duplicate) imported++;
         }
-        if (taken.length && !storageFailed) {
+        if (taken.length && await flushLocal()) {
           await fetch(`${GEMINI_SERVER}/api/inbox/ack`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids: taken }) });
           if (imported) notify(imported === 1 ? 'A new save arrived from Instagram.' : `${imported} new saves arrived from Instagram.`);
         }

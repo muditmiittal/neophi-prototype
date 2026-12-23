@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 // Two owner picks: Google bridges (S15) and the Instagram DM capture stub (C7).
 // Neither connects to an account. What works, works through files and plain links, and says so.
 
@@ -24,10 +25,10 @@ export function Bridges() {
   ];
 
   const calendar = () => {
-    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Neophi prototype//EN'];
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', `PRODID:-//${APP_NAME} prototype//EN`];
     for (const m of reminders) {
       const start = new Date(m.reminderAt!);
-      lines.push('BEGIN:VEVENT', `UID:${m.id}@neophi.prototype`, `DTSTAMP:${icsDate(new Date())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(new Date(start.getTime() + 15 * 60_000))}`, `SUMMARY:${icsText(`Neophi: ${m.title}`)}`, `DESCRIPTION:${icsText([m.note ? `Your note: ${m.note}` : '', m.source.url ?? ''].filter(Boolean).join('\n'))}`, 'END:VEVENT');
+      lines.push('BEGIN:VEVENT', `UID:${m.id}@neophi.prototype`, `DTSTAMP:${icsDate(new Date())}`, `DTSTART:${icsDate(start)}`, `DTEND:${icsDate(new Date(start.getTime() + 15 * 60_000))}`, `SUMMARY:${icsText(`${APP_NAME}: ${m.title}`)}`, `DESCRIPTION:${icsText([m.note ? `Your note: ${m.note}` : '', m.source.url ?? ''].filter(Boolean).join('\n'))}`, 'END:VEVENT');
     }
     lines.push('END:VCALENDAR');
     download('neophi-reminders.ics', lines.join('\r\n'), 'text/calendar');
@@ -62,7 +63,7 @@ export function Bridges() {
         <li>
           <div>
             <b>Maps</b>
-            <small>{places.length ? 'Place names found in captions. Each opens a Google Maps search in a new tab; nothing is looked up by Neophi.' : 'No named places in your saves yet.'}</small>
+            <small>{places.length ? `Place names found in captions. Each opens a Google Maps search in a new tab; nothing is looked up by ${APP_NAME}.` : 'No named places in your saves yet.'}</small>
             {places.length > 0 && (
               <span className="bridge-places">
                 {places.map((p) => (
@@ -81,15 +82,6 @@ export function Bridges() {
           </div>
           <button type="button" className="btn btn-small" onClick={tasks} disabled={reminders.length === 0}>
             Copy checklist
-          </button>
-        </li>
-        <li>
-          <div>
-            <b>Sign in with Google</b>
-            <small>Not built. The prototype has one demo account and no sign-in of any kind.</small>
-          </div>
-          <button type="button" className="btn btn-small" disabled>
-            Not available
           </button>
         </li>
       </ul>
@@ -111,10 +103,11 @@ export function DmReplay() {
         noteLanguage: settings.noteLanguage,
         chosenIntent: null,
         isPrivate: false,
-        dm: { mid: e.mid, kind: e.kind, caption: e.title, hasMediaLink: Boolean(e.mediaUrl) },
+        url: e.mediaUrl && /^https:\/\/(www\.)?instagram\.com\/(reel|p)\//.test(e.mediaUrl) ? e.mediaUrl : undefined,
+        dm: { mid: e.mid, kind: e.kind },
       });
       last = r.id;
-      toast(r.duplicate ? 'That message was already saved once. No copy was made.' : 'Saved from the replayed DM. Analysing now.');
+      toast(r.duplicate ? 'That message was already saved once. No copy was made.' : 'Saved from the replayed DM.');
     }
     navigate(`/app/m/${last}`);
   };

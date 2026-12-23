@@ -17,7 +17,7 @@
 // does not name their export files or their shape, and a guessed format would be worse than none.
 
 import type { Memory } from '../store/types';
-import { isWebLink, normaliseUrl } from './urls';
+import { isWebLink, normaliseUrl, urlIdentity } from './urls';
 
 export interface ImportedLink {
   url: string;
@@ -101,11 +101,11 @@ export function readBookmarksHtml(text: string, now: Date = new Date()): ParsedI
         continue;
       }
       const url = normaliseUrl(href);
-      if (seen.has(url)) {
+      if (seen.has(urlIdentity(url))) {
         repeated++;
         continue;
       }
-      seen.add(url);
+      seen.add(urlIdentity(url));
       const title = stripTags(m[3] ?? '');
       const path = folders.filter(Boolean);
       links.push({ url, title: title || undefined, savedAt: bookmarkDate(attr(m[2], 'ADD_DATE'), now), folder: path.length ? path : undefined });
@@ -116,10 +116,10 @@ export function readBookmarksHtml(text: string, now: Date = new Date()): ParsedI
 
 /** Splits imported links into those that are new and those already saved, comparing normalised URLs. */
 export function splitNew<T extends { url: string }>(links: T[], memories: Pick<Memory, 'source'>[]): { fresh: T[]; already: T[] } {
-  const have = new Set(memories.flatMap((m) => (m.source.url ? [normaliseUrl(m.source.url)] : [])));
+  const have = new Set(memories.flatMap((m) => (m.source.url ? [urlIdentity(m.source.url)] : [])));
   const fresh: T[] = [];
   const already: T[] = [];
-  for (const link of links) (have.has(normaliseUrl(link.url)) ? already : fresh).push(link);
+  for (const link of links) (have.has(urlIdentity(link.url)) ? already : fresh).push(link);
   return { fresh, already };
 }
 

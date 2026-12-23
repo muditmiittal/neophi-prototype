@@ -4,9 +4,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { MAX_UPLOAD_MB, prepareUpload, type PreparedUpload } from '../lib/imageFacts';
-import { capture, useStore } from '../store/store';
+import { capture, flushLocal, useStore } from '../store/store';
 import { INTENT_CHIPS, type IntentChip } from '../store/types';
-import { sharedUrl } from '../lib/shareTarget';
+import { readClipboard } from '../lib/nativeShares';
+import { extractLink, sharedUrl } from '../lib/shareTarget';
+import { detectPlatform, isMeta } from '../lib/urls';
 import { NoteInput } from './NoteInput';
 import { useToast } from './ui';
 
@@ -50,6 +52,9 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const d = dialog.current;
     if (d && !d.open) d.showModal();
+    // showModal focuses the first control, which is Close. Go to the first empty field instead.
+    d?.querySelector<HTMLElement>(sharedUrl(params) ? 'textarea' : '#cap-url')?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onFile = async (file: File | undefined) => {
@@ -66,25 +71,35 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const link = url.trim();
-    if (!link && !upload) return setError({ field: 'form', text: 'Paste a link or choose a file. One of the two is needed.' });
-    if (link) {
-      try {
-        const u = new URL(link);
-        if (!/^https?:$/.test(u.protocol)) throw new Error();
-      } catch {
-        return setError({ field: 'url', text: 'That does not look like a link. It should start with https://' });
-      }
+  const paste = async () => {
+    try {
+      const link = extractLink(await readClipboard());
+      if (!link) return setError({ field: 'url', text: 'There is no web link on the clipboard.' });
+      setUrl(link);
+      setError(null);
+    } catch {
+      setError({ field: 'url', text: 'Clipboard access is unavailable. Paste the link into this field.' });
     }
-    const result = capture({ sharedTitle: params.get('title') || undefined, sharedText: params.get('text') || undefined, url: link || undefined, note, noteLanguage: lang, chosenIntent: chip, isPrivate, upload: upload ?? undefined, channel: params.has('url') || params.has('text') || params.has('title') ? 'share' : undefined });
-    toast(result.duplicate ? 'You had already saved this link. Your new note was added to it.' : isPrivate ? 'Saved as private. Nothing was analysed.' : 'Saved. Analysing now.');
-    navigate(`/app/m/${result.id}`);
+  };
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    const link = extractLink(url);
+    if (url.trim() && !link) return setError({ field: 'url', text: 'Enter a web link starting with https:// or http://.' });
+    if (!link && !upload) return setError({ field: 'form', text: 'Paste a link or choose a file. One of the two is needed.' });
+    if (link && isMeta(detectPlatform(link)) && upload?.mediaKind === 'video') {
+      return setError({ field: 'file', text: 'Choose your own screenshot to attach to this link.' });
+    }
+    setBusy(true);
+    const result = capture({ sharedTitle: params.get('title') || undefined, sharedText: params.get('text') || undefined, url: link, note, noteLanguage: lang, chosenIntent: chip, isPrivate, upload: upload ?? undefined, channel: params.has('text') || params.has('title') ? 'share' : undefined });
+    const saved = await flushLocal();
+    toast(!saved ? 'Saved for this session. Device storage is unavailable.' : result.duplicate ? 'Updated the link already in your library.' : 'Saved. It is also waiting in your Inbox.');
+    navigate(`/app/m/${result.id}`, { replace: true });
   };
 
   return (
-    <dialog ref={dialog} className="sheet" aria-labelledby="capture-title" onClose={onClose} onCancel={onClose}>
+    <dialog ref={dialog} className="sheet" aria-labelledby="capture-title" onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <header className="sheet-head">
           <h2 id="capture-title">Save something</h2>
@@ -98,6 +113,7 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
         <label className="field">
           <span>Link</span>
           <input
+            id="cap-url"
             className="input"
             type="url"
             aria-label="Link"
@@ -110,15 +126,15 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
             }}
             aria-invalid={error?.field === 'url'}
             aria-describedby="cap-url-hint"
-            autoFocus
           />
           <span id="cap-url-hint" className={error?.field === 'url' ? 'field-error' : 'hint'}>
-            {error?.field === 'url' ? error.text : 'Instagram, YouTube or any page. The prototype keeps the link; it does not fetch it.'}
+            {error?.field === 'url' ? error.text : 'You can paste a link or text that contains a link.'}
           </span>
         </label>
+        <button className="btn btn-small" type="button" onClick={() => void paste()}>Paste from clipboard</button>
 
         <div className="field">
-          <span className="label">Or upload a screenshot, image or video</span>
+          <span className="label">Or a picture</span>
           {upload ? (
             <div className="cap-upload">
               <img src={upload.thumb} alt="Key frame of your upload" />
@@ -139,8 +155,8 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
             <label onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!busy) void onFile(e.dataTransfer.files[0]); }} className={`cap-drop${busy ? ' is-busy' : ''}`}>
               <input type="file" className="sr-only" accept="image/*,video/*" onChange={(e) => void onFile(e.target.files?.[0])} disabled={busy} />
               <Icon name="upload" />
-              <span>{busy ? 'Reading the file on this device' : 'Drop a screenshot or choose a file'}</span>
-              <small>Up to {MAX_UPLOAD_MB} MB. Works when a link cannot be read.</small>
+              <span>{busy ? 'Reading the file on this device' : 'Choose a screenshot, picture or video'}</span>
+              <small>Up to {MAX_UPLOAD_MB} MB. Only one small frame is kept.</small>
             </label>
           )}
           {error?.field === 'file' && <span className="field-error">{error.text}</span>}
@@ -149,12 +165,12 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
         <label className="field">
           <span>Why are you saving it? (optional)</span>
           <NoteInput value={note} onChange={setNote} lang={lang === 'hi' ? 'hi' : undefined} />
-          <span className="hint">Stored exactly as you type it. Leave it empty and it stays empty.</span>
+          <span className="hint">Stored exactly as you type it.</span>
           <span className="hint">
             <button type="button" className="btn btn-small" onClick={speak} disabled={listening} aria-describedby="voice-note-hint">
               {listening ? 'Listening...' : 'Speak your reason'}
             </button>{' '}
-            <span id="voice-note-hint" role="status">{voiceMsg || "Uses your browser speech recognition (Hindi or English). The text becomes your words."}</span>
+            <span id="voice-note-hint" role="status">{voiceMsg || 'Uses your browser\'s speech recognition.'}</span>
           </span>
         </label>
 

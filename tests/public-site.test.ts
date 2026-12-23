@@ -9,7 +9,7 @@ import { pages, render } from '../src/entry-server';
 describe('public capture and metadata contracts', () => {
   it('explains all three methods, their restrictions and real install instructions', () => {
     const html = renderToStaticMarkup(createElement(StaticRouter, { location: '/connect' }, createElement(Connect)));
-    for (const text of ['Share from your phone', 'DM a Reel on Instagram', 'Paste a link or drop a screenshot', 'Testers only', 'Meta&#x27;s development mode', 'Android', 'Chrome', 'Safari', 'not an iOS Share extension', 'not reachable']) expect(html).toContain(text);
+    for (const text of ['Share from your phone', 'DM a Reel on Instagram', 'Paste a link or drop a screenshot', 'Testers only', 'Meta&#x27;s development mode', 'Android', 'Chrome', 'Safari', 'separate iOS app build includes a Share extension', 'not reachable']) expect(html).toContain(text);
     expect(html).toContain('no installation');
   });
   it('renders unique titles, descriptions and matching canonicals for every public page', () => {

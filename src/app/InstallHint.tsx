@@ -1,3 +1,4 @@
+import { onNative } from '../lib/nativeShares';
 import { useEffect, useState } from 'react';
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
@@ -7,6 +8,7 @@ export function InstallHint() {
   const [prompt, setPrompt] = useState<InstallEvent | null>(null);
   const [ios, setIos] = useState(false);
   useEffect(() => {
+    if (onNative) return;
     try {
       if (visitCount === undefined) {
         visitCount = Number(localStorage.getItem('neophi.visits') || 0) + 1;

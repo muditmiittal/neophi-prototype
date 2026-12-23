@@ -10,6 +10,7 @@ import { fmtDate } from '../lib/reason';
 import { resurface } from '../lib/resurface';
 import { triageMemory, undoTriageAction, useStore } from '../store/store';
 import type { Memory } from '../store/types';
+import { AddWords } from './AddWords';
 import { hasReelCover, ReelMedia } from './ReelMedia';
 import { EmptyState, PLATFORM_LABEL, ReasonLine, Thumb } from './ui';
 
@@ -183,59 +184,61 @@ export function Inbox() {
               ))}
             </div>
           ) : (
-            <p className="hint">No note yet. You can add your words from the memory page.</p>
+            <AddWords key={m.id} memory={m} />
           )}
           {m.status === 'ready' ? <ReasonLine m={m} projects={projects} /> : m.status === 'analysing' ? <p className="hint">Analysing</p> : null}
         </div>
       </article>
 
-      <div className="inbox-actions" role="group" aria-label="What to do with this save">
-        <button type="button" className="btn" onClick={() => act({ kind: 'archive' })}>
-          <Icon name="x" /> Archive
-        </button>
-        {(canCategory || canProject) && (
-          <form
-            className="inbox-move"
-            onSubmit={(e) => {
-              e.preventDefault();
-              move();
-            }}
-          >
-            <label>
-              <span className="sr-only">Move to a category{canProject ? ' or project' : ''}</span>
-              <select className="select" value={target} onChange={(e) => setTarget(e.target.value)}>
-                <option value="">Move to…</option>
-                {canCategory && (
-                  <optgroup label="Categories">
-                    {categories.map((c) => (
-                      <option key={c.id} value={`c:${c.id}`}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-                {canProject && (
-                  <optgroup label="Projects">
-                    {projects.map((p) => (
-                      <option key={p.id} value={`p:${p.id}`}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-              </select>
-            </label>
-            <button type="submit" className="btn" disabled={!target}>
-              <Icon name="folder" /> Move
-            </button>
-          </form>
-        )}
-        <button type="button" className="btn btn-primary" onClick={() => act({ kind: 'keep' })}>
-          <Icon name="check" /> Keep
-        </button>
+      <div className="inbox-dock">
+        {status}
+        <div className="inbox-actions" role="group" aria-label="What to do with this save">
+          <button type="button" className="btn" onClick={() => act({ kind: 'archive' })}>
+            <Icon name="x" /> Archive
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => act({ kind: 'keep' })}>
+            <Icon name="check" /> Keep
+          </button>
+        </div>
       </div>
+      {(canCategory || canProject) && (
+        <form
+          className="inbox-move"
+          onSubmit={(e) => {
+            e.preventDefault();
+            move();
+          }}
+        >
+          <label>
+            <span className="sr-only">Move to a category{canProject ? ' or project' : ''}</span>
+            <select className="select" value={target} onChange={(e) => setTarget(e.target.value)}>
+              <option value="">Move to…</option>
+              {canCategory && (
+                <optgroup label="Categories">
+                  {categories.map((c) => (
+                    <option key={c.id} value={`c:${c.id}`}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {canProject && (
+                <optgroup label="Projects">
+                  {projects.map((p) => (
+                    <option key={p.id} value={`p:${p.id}`}>
+                      {p.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </label>
+          <button type="submit" className="btn" disabled={!target}>
+            <Icon name="folder" /> Move
+          </button>
+        </form>
+      )}
       <p className="hint inbox-hint">On a touch screen you can also swipe the card: right keeps, left archives. Archived saves stay in your library and are not resurfaced.</p>
-      {status}
     </div>
   );
 }

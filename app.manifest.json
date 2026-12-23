@@ -1,12 +1,8 @@
 {
-  "name": "Neophi",
-  "short_name": "Neophi",
   "description": "A memory layer for what you save online. Prototype.",
   "start_url": "/app",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f4ecdc",
-  "theme_color": "#f4ecdc",
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -28,7 +24,7 @@
     }
   ],
   "share_target": {
-    "action": "/app/capture",
+    "action": "/app/share",
     "method": "GET",
     "params": {
       "title": "title",

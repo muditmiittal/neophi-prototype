@@ -1,3 +1,4 @@
+import { APP_NAME } from './meta';
 import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom';
 import { AppRoutes, NOT_FOUND_META, PUBLIC_PAGES, type PageMeta } from './routes';
@@ -35,5 +36,5 @@ export function render(path: string): { html: string; head: string } {
 }
 
 export function appShellHead(): string {
-  return head({ path: '/app', title: 'Neophi: your library', description: 'The Neophi prototype app. Demo account, data stays in this browser.' });
+  return head({ path: '/app', title: `${APP_NAME}: your library`, description: `The ${APP_NAME} prototype app. Demo account, data stays in this browser.` });
 }

@@ -1,4 +1,4 @@
-// App state for the demo account. Everything lives in localStorage under one key; there is no server.
+// Local application state and actions. Durable writes go through the save repository.
 
 import { useSyncExternalStore } from 'react';
 import { guardAnalysis } from '../ai/guard';
@@ -7,12 +7,13 @@ import type { AnalyseInput, LocalImageFacts, SourceAccessState } from '../ai/typ
 import { SAMPLE_CATEGORIES, SAMPLE_PROJECTS, SAMPLE_SAVES, sampleDate, type SampleSave } from '../data/sample/saves';
 import { placeMemory, whyFor } from '../lib/categorise';
 import { snoozeUntil } from '../lib/resurface';
-import { normaliseUrl } from '../lib/urls';
+import { detectPlatform, isMeta, isWebLink, normaliseUrl, urlIdentity } from '../lib/urls';
 import { applyTriage, undoTriage, type TriageAction, type TriageUndo } from '../lib/inbox';
+import { IndexedDbSaveRepository, LibraryConflict, type LibrarySnapshot, type SaveRepository } from './repository';
+import { linkTitle } from './migrations';
+import { getLinkPreview, PREVIEW_MAX_AGE, PREVIEW_RETRY_AFTER } from '../lib/linkPreview';
 import { chipLabel } from '../lib/reason';
 import type { AppState, Category, IntentChip, LedgerEntry, Memory, Platform, Project, Rule, Settings } from './types';
-
-const KEY = 'neophi.v1';
 
 export const FEATURES: { id: string; label: string; hint: string }[] = [
   { id: 'intentChips', label: 'Intent chips at capture', hint: 'One tap instead of typing: Buy, Try, Go there and so on.' },
@@ -33,10 +34,9 @@ const defaultSettings = (): Settings => ({
   provider: 'mock',
 });
 
-const empty = (): AppState => ({ version: 1, onboarded: false, memories: [], categories: [], projects: [], rules: [], settings: defaultSettings(), waitlist: [] });
+const empty = (): AppState => ({ version: 2, onboarded: false, memories: [], categories: [], projects: [], rules: [], settings: defaultSettings(), waitlist: [] });
 
-let uid = 0;
-export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${(uid++).toString(36)}`;
+export const newId = (prefix: string) => `${prefix}-${Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('')}`;
 const entry = (actor: LedgerEntry['actor'], what: string, at = new Date().toISOString(), undo?: LedgerEntry['undo']): LedgerEntry => ({ id: newId('l'), at, actor, what, undo });
 
 function sweep(state: AppState): AppState {
@@ -54,36 +54,99 @@ function sweep(state: AppState): AppState {
 }
 
 export let storageFailed = false;
+export let storageConflict = false;
+export let storageReady = false;
+let state = empty();
+let repository: SaveRepository | undefined;
+let committed: LibrarySnapshot | undefined;
+let boot: Promise<void> | undefined;
+let pending: Promise<boolean> = Promise.resolve(false);
+let batchDepth = 0;
+const listeners = new Set<() => void>();
 
-function load(): AppState {
-  if (typeof localStorage === 'undefined') return empty();
+const emit = () => listeners.forEach((listener) => listener());
+
+export function startStorage(): Promise<void> {
+  boot ??= (async () => {
+    try {
+      if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable');
+      let legacy: Storage | undefined;
+      try { legacy = localStorage; } catch { /* The migration source can be unavailable independently. */ }
+      repository = new IndexedDbSaveRepository(indexedDB, legacy);
+      committed = await repository.load(state);
+      pending = Promise.resolve(true);
+      const recovered = committed.state.memories.map((memory) =>
+        memory.status === 'analysing' ? { ...memory, status: 'error' as const } : memory,
+      );
+      state = sweep({ ...committed.state, memories: recovered });
+      if (state.memories.some((memory, i) => memory !== committed?.state.memories[i])) persist();
+    } catch {
+      storageFailed = true;
+    } finally {
+      storageReady = true;
+      state = { ...state };
+      emit();
+    }
+  })();
+  return boot;
+}
+
+function persist(): void {
+  const snapshot = state;
+  pending = pending.then(async () => {
+    try {
+      if (!repository || !committed || storageConflict) return false;
+      committed = await repository.commit(committed, snapshot);
+      if (storageFailed) {
+        storageFailed = false;
+        state = { ...state };
+        emit();
+      }
+      return true;
+    } catch (error) {
+      storageFailed = true;
+      storageConflict = error instanceof LibraryConflict;
+      state = { ...state };
+      emit();
+      return false;
+    }
+  });
+}
+
+export const flushLocal = () => pending;
+
+export function batchLocal<T>(work: () => T): T {
+  const before = state;
+  batchDepth++;
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return empty();
-    const parsed = JSON.parse(raw) as AppState;
-    if (parsed.version !== 1 || !Array.isArray(parsed.memories)) return empty();
-    const settings = { ...defaultSettings(), ...parsed.settings, features: { ...defaultSettings().features, ...parsed.settings?.features } };
-    // A memory caught mid-analysis by a reload is shown as failed, with a retry.
-    const memories = parsed.memories.map((m) => (m.status === 'analysing' ? { ...m, status: 'error' as const } : m));
-    return sweep({ ...empty(), ...parsed, settings, memories });
-  } catch {
-    storageFailed = true;
-    return empty();
+    return work();
+  } catch (error) {
+    state = before;
+    throw error;
+  } finally {
+    batchDepth--;
+    if (!batchDepth && state !== before) {
+      if (repository && committed) persist();
+      emit();
+    }
   }
 }
 
-let state: AppState = load();
-const listeners = new Set<() => void>();
-
 function set(next: AppState | ((s: AppState) => AppState)) {
-  state = typeof next === 'function' ? next(state) : next;
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state));
-    storageFailed = false;
-  } catch {
-    storageFailed = true; // full or blocked: the session keeps working, nothing is persisted
+  const previous = state;
+  const snapshot = typeof next === 'function' ? next(state) : next;
+  if (previous === snapshot) return;
+  if (snapshot.memories !== previous.memories) {
+    const before = new Map(previous.memories.map((memory) => [memory.id, memory]));
+    const at = new Date().toISOString();
+    snapshot.memories = snapshot.memories.map((memory) =>
+      before.get(memory.id) === memory ? memory : { ...memory, updatedAt: at, tags: memory.tags ?? [] },
+    );
   }
-  listeners.forEach((l) => l());
+  state = snapshot;
+  if (batchDepth) return;
+  if (repository && committed) persist();
+  emit();
 }
 
 export function useStore(): AppState {
@@ -98,7 +161,15 @@ export function useStore(): AppState {
 }
 export const getState = () => state;
 
-const patchMemory = (id: string, fn: (m: Memory) => Memory) => set((s) => ({ ...s, memories: s.memories.map((m) => (m.id === id ? fn(m) : m)) }));
+const patchMemory = (id: string, fn: (m: Memory) => Memory) => set((s) => {
+  const index = s.memories.findIndex((memory) => memory.id === id);
+  if (index < 0) return s;
+  const memory = fn(s.memories[index]);
+  if (memory === s.memories[index]) return s;
+  const memories = [...s.memories];
+  memories[index] = memory;
+  return { ...s, memories };
+});
 
 // ---------- seeding ----------
 
@@ -179,27 +250,15 @@ export interface CaptureInput {
   upload?: { thumb: string; mediaKind: 'image' | 'video'; durationSec?: number; local: LocalImageFacts; fileName: string };
   channel?: Memory['source']['channel'];
   createdAt?: string;
+  nativeShareId?: string;
   /** A share that arrived as an Instagram DM (replayed sample payload in the prototype). */
-  dm?: { mid: string; kind: 'ig_reel' | 'ig_post' | 'other'; caption: string | null; hasMediaLink: boolean; live?: boolean; mediaFetch?: string };
+  dm?: { mid: string; kind: 'ig_reel' | 'ig_post' | 'other' };
 }
 
 export { normaliseUrl };
 
-function platformOf(url?: string): Platform {
-  if (!url) return 'upload';
-  try {
-    const h = new URL(url).hostname.replace(/^www\./, '');
-    if (h.endsWith('instagram.com')) return 'instagram';
-    if (h.endsWith('youtube.com') || h === 'youtu.be') return 'youtube';
-  } catch {
-    /* fall through */
-  }
-  return 'web';
-}
-
 function titleFor(input: CaptureInput, platform: Platform): string {
   if (input.sharedTitle) return input.sharedTitle;
-  if (input.dm?.caption?.trim()) return input.dm.caption.trim().split(/\r?\n/)[0].slice(0, 80);
   if (input.dm) return input.dm.kind === 'ig_reel' ? 'Reel shared by DM' : input.dm.kind === 'ig_post' ? 'Post shared by DM' : 'Shared by DM';
   if (input.upload) return input.upload.fileName.replace(/\.[a-z0-9]+$/i, '').slice(0, 60) || 'Upload';
   try {
@@ -218,15 +277,30 @@ export interface CaptureResult {
 
 export function capture(input: CaptureInput): CaptureResult {
   const now = input.createdAt ?? new Date().toISOString();
-  const url = input.url ? normaliseUrl(input.url) : undefined;
+  const url = input.url && isWebLink(input.url) ? normaliseUrl(input.url) : undefined;
+  const platform = input.dm ? 'instagram' : url ? detectPlatform(url) : 'upload';
+  const restricted = isMeta(platform);
+  if (restricted && input.upload?.mediaKind === 'video') input = { ...input, upload: undefined };
+  const localOnly = restricted || input.isPrivate || input.channel === 'import';
+  if (input.nativeShareId) {
+    const existing = state.memories.find((m) => m.shareIds?.includes(input.nativeShareId!));
+    if (existing) return { id: existing.id, duplicate: true };
+  }
   const typed = input.note.trim().length ? input.note : null;
 
-  if (url && !input.dm && state.settings.features.duplicates) {
-    const existing = state.memories.find((m) => m.source.url && normaliseUrl(m.source.url) === url);
+  if (url && !input.dm && (input.nativeShareId || input.upload || state.settings.features.duplicates)) {
+    const identity = urlIdentity(url);
+    const existing = state.memories.find((m) => m.source.url && urlIdentity(m.source.url) === identity);
     if (existing) {
       patchMemory(existing.id, (m) => ({
         ...m,
         note: m.note ?? typed,
+        shareIds: input.nativeShareId ? [...(m.shareIds ?? []), input.nativeShareId] : m.shareIds,
+        thumb: input.upload?.thumb ?? m.thumb,
+        thumbExpiresAt: input.upload ? (state.settings.retentionDays ? new Date(Date.now() + state.settings.retentionDays * 86_400_000).toISOString() : null) : m.thumbExpiresAt,
+        mediaKind: input.upload?.mediaKind ?? m.mediaKind,
+        durationSec: input.upload ? input.upload.durationSec : m.durationSec,
+        sourceNow: input.upload ? 'user_provided' : m.sourceNow,
         extraNotes: m.note && typed && typed !== m.note ? [...m.extraNotes, { text: typed, at: now }] : m.extraNotes,
         ledger: [...m.ledger, entry('you', typed ? 'You saved this link again. Your new note was added; nothing was replaced.' : 'You saved this link again. It was already here, so no copy was made.')],
       }));
@@ -238,21 +312,10 @@ export function capture(input: CaptureInput): CaptureResult {
     const again = state.memories.find((m) => m.source.externalId === input.dm!.mid);
     if (again) return { id: again.id, duplicate: true }; // Meta can deliver the same message twice
   }
-  const platform = input.dm ? 'instagram' : platformOf(url);
-  const sourceState: SourceAccessState = input.upload ? 'user_provided' : input.dm?.live && input.dm.mediaFetch === 'ok' ? 'available' : 'unsupported';
+  const sourceState: SourceAccessState = input.upload ? 'user_provided' : 'unsupported';
   const retention = state.settings.retentionDays;
   const ledger: LedgerEntry[] = [];
-  if (url && !input.dm) ledger.push(entry('you', 'You saved this link. It was kept, not fetched.', now));
-  if (input.dm)
-    ledger.push(
-      entry(
-        'neophi',
-        input.dm.live
-          ? `Received as a live Instagram DM. ${input.dm.mediaFetch === 'ok' ? 'The server downloaded the shared media.' : input.dm.hasMediaLink ? `It carried a media link, but the download did not work (${input.dm.mediaFetch ?? 'unknown'}), so only the caption and your note are used.` : 'It carried no media link.'}`
-          : `Received as an Instagram DM (a replayed sample payload, not a live message). ${input.dm.hasMediaLink ? 'It carried a media link, which was not fetched: whether it can be downloaded is still untested.' : 'It carried no media link.'}`,
-        now,
-      ),
-    );
+  if (url) ledger.push(entry('you', input.dm ? 'You saved this link by Instagram DM.' : 'You saved this link.', now));
   if (input.upload) ledger.push(entry('you', `You uploaded ${input.upload.mediaKind === 'video' ? 'a video' : 'an image'}. A small key frame was made on this device; the original file was not stored.`, now));
   if (typed) ledger.push(entry('you', 'You wrote a note. Stored exactly as typed.', now));
   if (input.chosenIntent) ledger.push(entry('you', `You chose "${chipLabel(input.chosenIntent)}".`, now));
@@ -261,9 +324,10 @@ export function capture(input: CaptureInput): CaptureResult {
   const memory: Memory = {
     id: newId('m'),
     createdAt: now,
-    title: titleFor(input, platform),
+    title: restricted ? linkTitle(url) : titleFor(input, platform),
+    shareIds: input.nativeShareId ? [input.nativeShareId] : undefined,
     sample: false,
-    source: { sharedText: input.sharedText, channel: input.dm ? 'dm' : (input.channel ?? (input.upload ? 'upload' : 'link')), platform, url, caption: input.dm?.caption ?? undefined, externalId: input.dm?.mid, live: input.dm?.live },
+    source: { sharedText: restricted ? undefined : input.sharedText, channel: input.dm ? 'dm' : (input.channel ?? (input.upload ? 'upload' : 'link')), platform, url, externalId: input.dm?.mid },
     mediaKind: input.upload?.mediaKind ?? (input.dm?.kind === 'ig_reel' ? 'video' : 'none'),
     thumb: input.upload?.thumb,
     thumbExpiresAt: input.upload && retention ? new Date(Date.now() + retention * 86_400_000).toISOString() : null,
@@ -273,7 +337,7 @@ export function capture(input: CaptureInput): CaptureResult {
     noteLanguage: input.noteLanguage,
     chosenIntent: input.chosenIntent,
     private: input.isPrivate,
-    status: input.isPrivate ? 'ready' : 'analysing',
+    status: localOnly ? 'ready' : 'analysing',
     sourceNow: sourceState,
     analysis: null,
     categoryId: null,
@@ -285,7 +349,10 @@ export function capture(input: CaptureInput): CaptureResult {
     ledger,
   };
   set((s) => ({ ...s, onboarded: true, memories: [memory, ...s.memories] }));
-  if (!input.isPrivate) void analyseMemory(memory.id, input.upload?.local, input.upload?.thumb);
+  if (!localOnly) void analyseMemory(memory.id, input.upload?.local, input.upload?.thumb);
+  if (!localOnly && url && typeof window !== 'undefined') {
+    void flushLocal().then((saved) => { if (saved) return refreshPreview(memory.id); });
+  }
   return { id: memory.id, duplicate: false };
 }
 
@@ -311,7 +378,7 @@ const activeAnalyses = new Map<string, symbol>();
 
 export async function analyseMemory(id: string, local?: LocalImageFacts, imageDataUrl?: string) {
   const m = state.memories.find((x) => x.id === id);
-  if (!m || m.private) return;
+  if (!m || m.private || (!m.sample && isMeta(m.source.platform))) return;
   const run = Symbol();
   activeAnalyses.set(id, run);
   patchMemory(id, (x) => ({ ...x, status: 'analysing' }));
@@ -414,7 +481,7 @@ export function setPrivate(id: string, isPrivate: boolean) {
   if (isPrivate) activeAnalyses.delete(id);
   patchMemory(id, (m) =>
     isPrivate
-      ? { ...m, private: true, analysis: null, status: 'ready', categoryId: null, momentPins: [], ledger: [...m.ledger, entry('you', 'You made this private. The analysis was deleted and AI is off for it.')] }
+      ? { ...m, private: true, analysis: null, description: undefined, imageUrl: undefined, previewCheckedAt: undefined, status: 'ready', categoryId: null, momentPins: [], ledger: [...m.ledger, entry('you', 'You made this private. The analysis was deleted and AI is off for it.')] }
       : { ...m, private: false, ledger: [...m.ledger, entry('you', 'You turned AI back on for this memory.')] },
   );
   if (!isPrivate) void analyseMemory(id);
@@ -513,3 +580,28 @@ export const deleteRule = (id: string) => set((s) => ({ ...s, rules: s.rules.fil
 
 export const updateSettings = (patch: Partial<Settings>) => set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
 export const setFeature = (id: string, on: boolean) => set((s) => ({ ...s, settings: { ...s.settings, features: { ...s.settings.features, [id]: on } } }));
+
+export function setTags(id: string, input: string) {
+  const tags = [...new Set(input.split(',').map((tag) => tag.trim()).filter(Boolean))];
+  patchMemory(id, (m) => ({ ...m, tags }));
+}
+
+/** Called after the local save has been committed and on detail open to retry an expired fallback. */
+export async function refreshPreview(id: string) {
+  const memory = state.memories.find((item) => item.id === id);
+  const url = memory?.source.url;
+  if (!memory || !url || memory.private || memory.sample || isMeta(memory.source.platform) ||
+      (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  const checked = Date.parse(memory.previewCheckedAt ?? '');
+  const age = memory.description || memory.imageUrl || memory.sourceNow === 'available' ? PREVIEW_MAX_AGE : PREVIEW_RETRY_AFTER;
+  if (Date.now() - checked < age) return;
+  const result = await getLinkPreview(url);
+  patchMemory(id, (current) => current.private || current.source.url !== url || current.previewCheckedAt !== memory.previewCheckedAt ? current : {
+    ...current,
+    title: result?.title ?? current.title,
+    description: result?.description ?? current.description,
+    imageUrl: result?.imageUrl ?? current.imageUrl,
+    sourceNow: result && current.sourceNow === 'unsupported' ? 'available' : current.sourceNow,
+    previewCheckedAt: new Date().toISOString(),
+  });
+}

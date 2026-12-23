@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { NOT_FOUND_META, PUBLIC_PAGES } from '../meta';
@@ -7,7 +8,7 @@ import { SpiralBackdrop } from './SpiralBackdrop';
 export function Wordmark() {
   return (
     <span className="wordmark">
-      Neophi<i aria-hidden="true" />
+      {APP_NAME}<i aria-hidden="true" />
     </span>
   );
 }
@@ -91,7 +92,7 @@ export function SiteLayout() {
       </a>
       <header className="site-head">
         <div className="wrap site-head-in">
-          <Link to="/" className="brand" aria-label="Neophi, home">
+          <Link to="/" className="brand" aria-label={`${APP_NAME}, home`}>
             <Wordmark />
             <span className="stamp">Prototype</span>
           </Link>
@@ -139,7 +140,7 @@ export function SiteLayout() {
             <Link to="/data-deletion">Data deletion</Link>
           </nav>
         </div>
-        <p className="wrap site-foot-note">Neophi prototype, November 2026. No analytics, no third-party scripts, no tracking.</p>
+        <p className="wrap site-foot-note">{APP_NAME} prototype, November 2026. No analytics, no third-party scripts, no tracking.</p>
       </footer>
     </>
   );

@@ -9,15 +9,16 @@ import { download } from '../lib/exporting';
 import { draftToMarkdown, type Draft } from '../lib/outcomes';
 import { morphTo } from '../lib/morph';
 import { fmtDate, reasonOf } from '../lib/reason';
+import { PLATFORMS } from '../lib/platforms';
 import { hasPicture, plainCardFacts } from '../lib/preview';
-import { analyseMemory, moveMemory } from '../store/store';
+import { analyseMemory } from '../store/store';
 import { hasReelCover, ReelMedia } from './ReelMedia';
 import type { Category, Memory, Platform, Project } from '../store/types';
 
 export const ToastContext = createContext<(text: string) => void>(() => undefined);
 export const useToast = () => useContext(ToastContext);
 
-export const PLATFORM_LABEL = { instagram: 'Instagram', youtube: 'YouTube', web: 'Web page', upload: 'Your upload' } as const;
+export const PLATFORM_LABEL = Object.fromEntries(Object.values(PLATFORMS).map(({ id, label }) => [id, label])) as Record<Platform, string>;
 
 export function useOnline() {
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -34,13 +35,13 @@ export function useOnline() {
   return online;
 }
 
-export const PLATFORM_ICON: Record<Platform, IconName> = { instagram: 'camera', youtube: 'screen', web: 'globe', upload: 'upload' };
+export const PLATFORM_ICON: Partial<Record<Platform, IconName>> = { instagram: 'camera', youtube: 'screen', web: 'globe', upload: 'upload' };
 
 /** A small round source mark. Decorative unless given a label. */
 export function PlatformBadge({ platform, label }: { platform: Platform; label?: string }) {
   return (
     <span className="pf-badge" data-platform={platform}>
-      <Icon name={PLATFORM_ICON[platform]} label={label} />
+      <Icon name={(PLATFORM_ICON[platform] ?? 'link')} label={label} />
     </span>
   );
 }
@@ -56,12 +57,12 @@ export function PlainCard({ m, hero = false }: { m: Memory; hero?: boolean }) {
   return (
     <span className={`thumb plain${hero ? ' plain-hero' : ''}`} data-platform={f.platform}>
       <span className="plain-band">
-        <Icon name={PLATFORM_ICON[f.platform]} />
+        <Icon name={(PLATFORM_ICON[f.platform] ?? 'link')} />
         <span>{f.platformLabel}</span>
         {f.private && <span className="plain-lock"><Icon name="lock" label="Private" /></span>}
       </span>
       <span className="plain-mark" aria-hidden="true">
-        <Icon name={f.private ? 'lock' : PLATFORM_ICON[f.platform]} />
+        <Icon name={f.private ? 'lock' : (PLATFORM_ICON[f.platform] ?? 'link')} />
       </span>
       {f.words ? (
         <span className={`plain-words${deva ? ' deva' : ''}`}>
@@ -107,17 +108,26 @@ export function ReasonLine({ m, projects }: { m: Memory; projects: Project[] }) 
   );
 }
 
+export function LinkPreviewImage({ m, hero = false }: { m: Memory; hero?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const online = useOnline();
+  if (failed || !online || !m.imageUrl) return <PlainCard m={m} hero={hero} />;
+  return <img className="thumb" src={m.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
 export function Thumb({ m }: { m: Memory }) {
   if (m.thumb) return <img className="thumb" src={m.thumb} alt="" loading="lazy" />;
   if (hasPicture(m)) return <Scene id={m.sceneId!} />;
+  if (m.imageUrl && !m.private) return <LinkPreviewImage key={m.imageUrl} m={m} />;
   return <PlainCard m={m} />;
 }
 
 export function MemoryCard({ m, categories, projects, view }: { m: Memory; categories: Category[]; projects: Project[]; view: 'grid' | 'list' }) {
   const reel = view === 'grid' && hasReelCover(m);
   const cat = categories.find((c) => c.id === m.categoryId);
+  // The plain card already shows the user's words in large type, so the line below it would only repeat them.
+  const wordsOnCard = view === 'grid' && !m.thumb && !hasPicture(m) && (reel || m.private || !m.imageUrl) && Boolean(m.note?.trim());
   const navigate = useNavigate();
-  const toast = useToast();
   return (
     <article
       className={`mcard mcard-${view}${reel ? ' mcard-reel' : ''}${m.status !== 'ready' ? ' is-busy' : ''}`}
@@ -155,7 +165,7 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
               Try again
             </button>
           </p>
-        ) : (
+        ) : wordsOnCard ? null : (
           <ReasonLine m={m} projects={projects} />
         )}
         <p className="mcard-meta">
@@ -166,26 +176,6 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
           {m.triage === 'archived' && <span className="stamp">Archived</span>}
           {!m.private && m.sourceNow !== 'available' && m.sourceNow !== 'user_provided' && m.sourceNow !== 'unsupported' && <span className="stamp stamp-warn">{STATE_COPY[m.sourceNow].stamp}</span>}
         </p>
-        {!m.private && (
-          <label className="mcard-move">
-            <span className="sr-only">Move {m.title} to a category</span>
-            <select
-              value={m.categoryId ?? ''}
-              onChange={(e) => {
-                const to = e.target.value || null;
-                moveMemory(m.id, to);
-                toast(`Moved to ${to ? (categories.find((c) => c.id === to)?.name ?? 'the category') : 'Not sure yet'}. Open the memory's ledger to undo.`);
-              }}
-            >
-              <option value="">Move to: Not sure yet</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  Move to: {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
     </article>
   );

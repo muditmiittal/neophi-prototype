@@ -32,7 +32,7 @@ describe('platform view', () => {
     expect(at('/app/p/youtube')).toContain('pview-wide');
   });
   it('says plainly when a source is unknown', () => {
-    expect(at('/app/p/tiktok')).toContain('Not a source Neophi knows');
+    expect(at('/app/p/unknown')).toContain('Not a source Neophi knows');
   });
 });
 

@@ -19,7 +19,11 @@ export interface PlatformInfo {
   limits: string | null;
 }
 
-export const PLATFORM_ORDER: Platform[] = ['instagram', 'youtube', 'web', 'upload'];
+export const PLATFORM_ORDER: Platform[] = ['instagram', 'youtube', 'x', 'reddit', 'linkedin', 'tiktok', 'pinterest', 'facebook', 'whatsapp', 'medium', 'substack', 'web', 'upload'];
+
+function source(id: Platform, label: string, home: string): PlatformInfo {
+  return { id, label, home, openLabel: `Open ${label}`, layout: 'list', limits: null };
+}
 
 export const PLATFORMS: Record<Platform, PlatformInfo> = {
   instagram: {
@@ -38,13 +42,25 @@ export const PLATFORMS: Record<Platform, PlatformInfo> = {
     layout: 'wide',
     limits: null,
   },
+  x: source('x', 'X', 'https://x.com/'),
+  reddit: source('reddit', 'Reddit', 'https://www.reddit.com/'),
+  linkedin: source('linkedin', 'LinkedIn', 'https://www.linkedin.com/'),
+  tiktok: source('tiktok', 'TikTok', 'https://www.tiktok.com/'),
+  pinterest: source('pinterest', 'Pinterest', 'https://www.pinterest.com/'),
+  facebook: {
+    ...source('facebook', 'Facebook', 'https://www.facebook.com/'),
+    limits: 'Open a save to load a supported Facebook preview, or add your own screenshot.',
+  },
+  whatsapp: source('whatsapp', 'WhatsApp', 'https://www.whatsapp.com/'),
+  medium: source('medium', 'Medium', 'https://medium.com/'),
+  substack: source('substack', 'Substack', 'https://substack.com/'),
   web: {
     id: 'web',
     label: 'Web pages',
     home: null,
     openLabel: null,
     layout: 'list',
-    limits: 'Links to web pages are kept, not read. Add a screenshot to keep a picture of the page.',
+    limits: 'Available link previews are shown here. You can also add your own screenshot.',
   },
   upload: {
     id: 'upload',
@@ -96,10 +112,10 @@ export function kindOf(m: Memory): string {
       if (/^\/shorts\//.test(path)) return 'short';
       if (path === '/watch' || domainOf(m.source.url) === 'youtu.be') return 'video';
       return 'other';
-    case 'web':
-      return domainOf(m.source.url) ?? 'other';
     case 'upload':
       return m.mediaKind === 'video' ? 'video' : m.mediaKind === 'image' ? 'image' : 'other';
+    default:
+      return domainOf(m.source.url) ?? 'other';
   }
 }
 

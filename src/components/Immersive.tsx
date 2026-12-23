@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 // Full-screen sections with a looping video behind them, the same pattern as the Naya Mindset home page:
 // every part of a page is one screen tall and snaps into place, and the first screen rests a few seconds and then
 // scrolls on by itself, once, unless the visitor moves first or asks for less motion.
@@ -102,7 +103,7 @@ export function HeroPanel() {
     };
   }, []);
   return (
-    <section ref={ref} className="pf-panel pf-night pf-hero-panel" aria-label="Neophi">
+    <section ref={ref} className="pf-panel pf-night pf-hero-panel" aria-label={APP_NAME}>
       <video className="pf-video" muted loop playsInline autoPlay preload="auto" poster="/video/posters/night_hero.webp" src="/video/night_hero.mp4" aria-hidden="true" tabIndex={-1} />
       <div className="pf-shade" aria-hidden="true" />
       <div className="pf-panel-in pf-hero-words">
@@ -111,7 +112,7 @@ export function HeroPanel() {
           <span className="pf-line pf-big">Remember why</span>
           <span className="pf-line pf-accent">not just what.</span>
         </h1>
-        <p className="pf-hero-sub">Neophi keeps each Reel or post with your own words about why, and brings it back when you can use it.</p>
+        <p className="pf-hero-sub">{APP_NAME} keeps each Reel or post with your own words about why, and brings it back when you can use it.</p>
         <p className="pf-hero-cta">
           <Link className="btn btn-primary" to="/connect">
             Save your first Reel

@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -27,7 +28,7 @@ function LegalPage({ title, lede, children }: { title: string; lede: string; chi
       <div className="prose">
         <p className="banner">
           <span>
-            <b>Draft of 20 Nov 2026.</b> This text describes what Neophi does today, including the Instagram message capture used during the Startup Buildathon India 2026. It is DRAFT legal wording: verify before public launch.
+            <b>Draft of 20 Nov 2026.</b> This text describes what {APP_NAME} does today, including the Instagram message capture used during the Startup Buildathon India 2026. It is DRAFT legal wording: verify before public launch.
           </span>
         </p>
         {children}
@@ -38,24 +39,24 @@ function LegalPage({ title, lede, children }: { title: string; lede: string; chi
 
 export function Privacy() {
   return (
-    <LegalPage title="Privacy" lede="What Neophi stores, where, for how long, and who else sees it. Written to be read.">
-      <h2>Who runs Neophi</h2>
-      <p>Neophi is a prototype built by a two-person team in Jaipur, India, for the Startup Buildathon India 2026. It is not a company product yet.</p>
+    <LegalPage title="Privacy" lede={`What ${APP_NAME} stores, where, for how long, and who else sees it. Written to be read.`}>
+      <h2>Who runs {APP_NAME}</h2>
+      <p>{APP_NAME} is a prototype built by a two-person team in Jaipur, India, for the Startup Buildathon India 2026. It is not a company product yet.</p>
       <Contact />
-      <h2>What Neophi stores</h2>
+      <h2>What {APP_NAME} stores</h2>
       <ul>
         <li>The links you paste and the notes you type, exactly as typed.</li>
         <li>The chip you tap, the category and project a memory is in, and any moment you pin.</li>
         <li>For an upload: a small key frame made on your device. The original image or video is not stored.</li>
-        <li>The analysis of each memory, and a ledger of what was added and when.</li>
+        <li>Preview metadata and analysis for eligible links, and a ledger of what was added and when.</li>
         <li>If you use the waitlist box: your email address.</li>
       </ul>
       <h2>Where your library lives</h2>
       <p>
-        In your own browser, in its local storage. There is no Neophi account and no database of users. Clearing the site data in your browser removes all of it.
+        On this device, in the library database. There is no {APP_NAME} account and no database of users. Deleting app data or clearing the site data removes your local copy.
       </p>
-      <h2>If you send a Reel or post to the Neophi Instagram account</h2>
-      <p>This works only for people the build team has added as testers while the app is being built. When you send a Reel or post by direct message, Meta delivers to the Neophi server:</p>
+      <h2>If you send a Reel or post to the {APP_NAME} Instagram account</h2>
+      <p>This works only for people the build team has added as testers while the app is being built. When you send a Reel or post by direct message, Meta delivers to the {APP_NAME} server:</p>
       <ul>
         <li>your Instagram-scoped ID (a number that is not your username), the message ID and the time;</li>
         <li>the caption or title, the type (Reel or post) and a link to the media;</li>
@@ -64,11 +65,11 @@ export function Privacy() {
       <p>What the server does with it:</p>
       <ol>
         <li>It checks that the message really came from Meta (a signature check) and ignores anything else.</li>
-        <li>It attempts to download media into process memory, not a media file on disk. Media cleanup uses a 1-hour age threshold when another fetch runs; there is no scheduled expiry. Media can remain until cleanup or a server restart.</li>
-        <li>When the local app collects the save and the Gemini provider is enabled, it can send available media, the caption and your note to Gemini. The server supports Vertex AI or an AI Studio key; the configured provider’s terms apply. Private memories are not sent for analysis.</li>
-        <li>It persists queued captions and notes in the server data directory (inbox.json). Acknowledgement clears those words and writes the queue again. Entries older than 24 hours are pruned on acknowledgement, not by a timer. A stopped or idle server can retain queued data longer.</li>
+        <li>It discards captions and media attachments. It keeps a public post permalink when Meta provides one.</li>
+        <li>Instagram and Facebook saves are excluded from preview metadata fetches and AI analysis. A supported embed contacts the platform when you open the preview.</li>
+        <li>The server queues the permalink and your note in inbox.json. Acknowledgement clears both. The server uses a 24-hour cutoff when it processes the queue.</li>
       </ol>
-      <p>Neophi does not read your Instagram account, your followers, your other messages, or any post you did not send. It never asks for your password.</p>
+      <p>{APP_NAME} does not read your Instagram account, your followers, your other messages, or any post you did not send. It never asks for your password.</p>
       <h2>Who else gets your data</h2>
       <ul>
         <li>
@@ -96,11 +97,11 @@ export function Terms() {
   return (
     <LegalPage title="Terms" lede="Short terms for a prototype.">
       <h2>What this is</h2>
-      <p>Neophi is a prototype shown for evaluation. It is provided as it is, with no promise that it will keep working or that your data in it will be kept.</p>
+      <p>{APP_NAME} is a prototype shown for evaluation. It is provided as it is, with no promise that it will keep working or that your data in it will be kept.</p>
       <h2>Your content</h2>
       <p>
         What you save and write stays yours. Only save and send things you have the right to keep a copy of. Sending a Reel, post, screenshot or recording of someone
-        else's work is your decision and your responsibility. Neophi keeps temporary copies of shared media only as described on the <Link to="/privacy">Privacy</Link> page.
+        else's work is your decision and your responsibility. {APP_NAME} stores screenshots you choose to attach as described on the <Link to="/privacy">Privacy</Link> page.
       </p>
       <h2>What the AI says</h2>
       <p>
@@ -108,7 +109,7 @@ export function Terms() {
         source. Your own words are never changed by the AI.
       </p>
       <h2>Instagram</h2>
-      <p>Neophi is not affiliated with or endorsed by Instagram or Meta. Using the Instagram connection means you follow Instagram's own terms as well as these.</p>
+      <p>{APP_NAME} is not affiliated with or endorsed by Instagram or Meta. Using the Instagram connection means you follow Instagram's own terms as well as these.</p>
       <h2>Sample content</h2>
       <p>Every sample save, caption, account name and picture shown as a sample is invented. Any likeness to a real post or account is not intended.</p>
       <h2>Changes</h2>
@@ -136,13 +137,13 @@ export function DataDeletion() {
       <p>All memories, categories, projects, rules, settings and the waitlist entry are removed from your browser. You can export everything first from the same page.</p>
       <h2>Saves that came from Instagram</h2>
       <p>
-        Successful acknowledgement clears the queued words on the server. Media stays in process memory until cleanup or restart; deleting a browser memory does not clear pending server data or cached media. Cleanup has no scheduled expiry. If you want the team to check what remains on the server,
+        Successful acknowledgement clears the queued link and note on the server. Deleting a library save affects only this device. If you want the team to check what remains on the server,
         or you cannot use the app, send a request to the contact address on the <Link to="/privacy">Privacy</Link> page with your Instagram username and the date you sent
         the message; the team must verify how to identify and remove a matching queued item. Response timing is not set yet.
       </p>
       <h2>Google and Meta</h2>
       <p>
-        When enabled, Gemini processes text and media under the configured provider’s terms. The resulting analysis stays in your browser; downloaded DM media remains in process memory until opportunistic cleanup or restart. The message itself also exists in your Instagram
+        When enabled for eligible saves, Gemini processes text and user-provided media under the configured provider’s terms. The resulting analysis stays on your device. Your DM also exists in your Instagram
         conversation: delete it there with Instagram's own tools. There is no Instagram account connection to revoke in this prototype; sending a DM does not connect your account.
       </p>
     </LegalPage>

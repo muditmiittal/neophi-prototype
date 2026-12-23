@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Icon } from '../components/Icon';
@@ -13,7 +14,7 @@ export function Projects() {
     <div className="projects">
       <header className="page-top">
         <h1>Projects</h1>
-        <p>A category is a topic. A project is a goal: the saves attach to something you want to finish, and Neophi drafts the finished thing from them.</p>
+        <p>A category is a topic. A project is a goal: the saves attach to something you want to finish, and {APP_NAME} drafts the finished thing from them.</p>
       </header>
       {projects.length === 0 ? (
         <EmptyState title="No projects yet" icon="folder">

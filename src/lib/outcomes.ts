@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 // Next steps built from a memory or a project. Every line is assembled from text already stored on the
 // memories (your notes, captions, recorded evidence). Nothing is looked up and nothing is invented:
 // where the stored text does not say, the draft says so.
@@ -59,7 +60,7 @@ export function recipeSteps(m: Memory): Draft {
     .map((s) => s.trim().replace(/\.$/, ''))
     .filter((s) => s.length > 2)
     .map((s) => ({ text: s.charAt(0).toUpperCase() + s.slice(1), from: 'audio' }));
-  if (!steps.length) gaps.push('The source does not spell out the steps, and Neophi will not make up a recipe. Open the source to follow it.');
+  if (!steps.length) gaps.push(`The source does not spell out the steps, and ${APP_NAME} will not make up a recipe. Open the source to follow it.`);
   const notes: DraftLine[] = [];
   if (m.note) notes.push({ text: m.note, from: 'your note' });
   a?.visible_text.forEach((t) => notes.push({ text: t, from: 'text on screen' }));
@@ -145,7 +146,7 @@ export function projectBrief(name: string, memories: Memory[]): Draft {
 }
 
 export function draftToMarkdown(d: Draft): string {
-  const out = [`# ${d.title}`, '', '_Draft assembled by Neophi from your saved memories. Nothing here was looked up._', ''];
+  const out = [`# ${d.title}`, '', `_Draft assembled by ${APP_NAME} from your saved memories. Nothing here was looked up._`, ''];
   for (const s of d.sections) {
     out.push(`## ${s.heading}`, '');
     s.lines.forEach((l) => out.push(`- ${l.text} (${l.from})`));

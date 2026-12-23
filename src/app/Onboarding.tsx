@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { Icon } from '../components/Icon';
 import { Scene } from '../components/Scene';
 import { ThemeToggle, Wordmark } from '../components/SiteLayout';
@@ -10,7 +11,7 @@ export function Onboarding() {
   return (
     <div className="onb">
       <header className="onb-bar">
-        <a href="/" className="brand" aria-label="Neophi, back to the site">
+        <a href="/" className="brand" aria-label={`${APP_NAME}, back to the site`}>
           <Wordmark />
         </a>
         <ThemeToggle />
@@ -38,7 +39,7 @@ export function Onboarding() {
             <li>
               <Icon name="question" />
               <span>
-                <b>No guessing.</b> When Neophi is not sure, it says so.
+                <b>No guessing.</b> When {APP_NAME} is not sure, it says so.
               </span>
             </li>
           </ol>

@@ -1,3 +1,4 @@
+import { APP_NAME } from '../meta';
 import { Link } from 'react-router-dom';
 import { PageIntro } from '../components/Immersive';
 import { Icon } from '../components/Icon';
@@ -109,11 +110,11 @@ export function Trust() {
         <div className="prose">
           <h2>When the source is gone</h2>
           <p>
-            Posts get deleted and accounts go private. If Neophi never saw the source, the "Source shows" lane stays empty: it keeps your link and your note, invents
+            Posts get deleted and accounts go private. If {APP_NAME} never saw the source, the "Source shows" lane stays empty: it keeps your link and your note, invents
             nothing, and offers to take your own copy.
           </p>
           <p>
-            If the source was read before it went away, the text Neophi recorded then is kept and dated, and marked as a record of something that is no longer there.
+            If the source was read before it went away, the text {APP_NAME} recorded then is kept and dated, and marked as a record of something that is no longer there.
             The media itself is not kept.
           </p>
           <h2>Private memories</h2>
