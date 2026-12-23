@@ -8,6 +8,7 @@ import { Scene } from '../components/Scene';
 import { download } from '../lib/exporting';
 import { draftToMarkdown, type Draft } from '../lib/outcomes';
 import { morphTo } from '../lib/morph';
+import { noWordsLine } from '../lib/preview';
 import { fmtDate, reasonOf } from '../lib/reason';
 import { PLATFORMS } from '../lib/platforms';
 import { hasPicture, plainCardFacts } from '../lib/preview';
@@ -71,7 +72,7 @@ export function PlainCard({ m, hero = false }: { m: Memory; hero?: boolean }) {
           {f.words}
         </span>
       ) : (
-        <span className="plain-words plain-none">No note</span>
+        <span className="plain-words plain-none">{noWordsLine(m)}</span>
       )}
       <span className="plain-foot">
         {f.domain && <span className="plain-domain">{f.domain}</span>}

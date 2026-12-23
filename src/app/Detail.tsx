@@ -15,6 +15,7 @@ import {
   addPin,
   markOpened,
   refreshPreview,
+  setCustomTitle,
   setTags,
   analyseMemory,
   deleteMemory,
@@ -62,6 +63,8 @@ export function Detail() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [pinLabel, setPinLabel] = useState('');
   const [pinLen, setPinLen] = useState(5);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
 
   useEffect(() => {
     if (id) {
@@ -128,7 +131,41 @@ export function Detail() {
         )}
       </p>
       <header className="detail-head">
-        <h1>{m.title}</h1>
+        {editingTitle ? (
+          <form
+            className="set-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setCustomTitle(m.id, titleDraft);
+              setEditingTitle(false);
+            }}
+          >
+            <input
+              className="input"
+              aria-label="Title for this save"
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              maxLength={240}
+              autoFocus
+            />
+            <button type="submit" className="btn btn-small btn-primary">Save title</button>
+            <button type="button" className="btn btn-small btn-quiet" onClick={() => setEditingTitle(false)}>Cancel</button>
+          </form>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap' }}>
+            <h1>{m.title}</h1>
+            <button
+              type="button"
+              className="link-btn"
+              onClick={() => {
+                setTitleDraft(m.title);
+                setEditingTitle(true);
+              }}
+            >
+              Edit title
+            </button>
+          </div>
+        )}
         <p className="mcard-meta detail-source">
           <Link className="detail-platform" to={`/app/p/${m.source.platform}`} aria-label={`All saves from ${platform.label}`}>
             <PlatformBadge platform={m.source.platform} />

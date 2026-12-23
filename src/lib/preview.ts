@@ -37,6 +37,14 @@ export function plainCardFacts(m: Memory): PlainCardFacts {
   };
 }
 
+/** What a plain card says when there are no words of the user's to show. It only reports a missing preview after looking for one. */
+export function noWordsLine(m: Memory): string {
+  if (m.private || m.sample || !m.source.url) return 'No note';
+  if (m.source.platform === 'instagram' || m.source.platform === 'facebook') return 'Link kept only (add your title or note)';
+  const looked = m.previewCheckedAt && m.sourceNow !== 'available' && !m.description && !m.imageUrl;
+  return looked ? 'No preview from this site. Link kept safely.' : 'No note';
+}
+
 export type NoticeKind = 'source_gone' | 'preview_unavailable' | 'offline';
 
 export interface DetailNotice {
