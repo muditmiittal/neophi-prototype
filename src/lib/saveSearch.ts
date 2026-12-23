@@ -1,54 +1,107 @@
+import { concepts, sameConcept } from '../ai/text';
+import { chipLabel } from './reason';
 import type { Category, Memory, Platform } from '../store/types';
 import { parseQuery, search, type MatchLane, type MatchReason, type SearchHit } from './search';
 
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : undefined;
+// The quick path must split words exactly as the segmenter does, or a query and a note would disagree.
+// eslint-disable-next-line no-control-regex
+const NEEDS_SEGMENTER = /[^\x00-\x7f]|[a-z0-9]['":,;][a-z0-9]/;
+
 function tokens(value: string): string[] {
+  if (!value) return [];
   const text = value.normalize('NFKC').toLowerCase();
+  if (!NEEDS_SEGMENTER.test(text)) {
+    return text.match(/[a-z0-9]+/g) ?? [];
+  }
   return segmenter
     ? Array.from(segmenter.segment(text.replace(/[._-]/g, ' '))).filter((part) => part.isWordLike).map((part) => part.segment)
     : text.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
 }
 
-const fields: { lane: MatchLane; text: (m: Memory) => string; weight: number; reason: string }[] = [
-  { lane: 'Your words', text: (m) => [m.note, ...m.extraNotes.map((item) => item.text)].join(' '), weight: 4, reason: 'Matches your note' },
-  { lane: 'Title', text: (m) => m.title, weight: 3, reason: 'Matches the title' },
-  { lane: 'Tags', text: (m) => m.tags?.join(' ') ?? '', weight: 3, reason: 'Matches your tags' },
-  { lane: 'Link', text: (m) => m.source.url ?? '', weight: 2, reason: 'Matches the saved link' },
+const fields: { lane: MatchLane; bit: number; text: (m: Memory, catName: string) => string; weight: number; reason: string }[] = [
+  { lane: 'Your words', bit: 1 << 0, text: (m) => [m.note, ...m.extraNotes.map((item) => item.text)].join(' '), weight: 4, reason: 'Matches your note' },
+  { lane: 'Title', bit: 1 << 1, text: (m) => m.title, weight: 3, reason: 'Matches the title' },
+  { lane: 'Tags', bit: 1 << 2, text: (m) => m.tags?.join(' ') ?? '', weight: 3, reason: 'Matches your tags' },
+  { lane: 'Link', bit: 1 << 3, text: (m) => m.source.url ?? '', weight: 2, reason: 'Matches the saved link' },
+  { lane: 'You chose', bit: 1 << 4, text: (m) => (m.chosenIntent ? chipLabel(m.chosenIntent) : ''), weight: 2, reason: 'Matches your chosen reason' },
+  { lane: 'Source shows', bit: 1 << 5, text: (m) => (m.private ? '' : (m.source.caption ?? '')), weight: 1.5, reason: 'Matches the caption' },
+  { lane: 'Category', bit: 1 << 6, text: (_m, catName) => catName, weight: 1, reason: 'Matches the category' },
 ];
 
-const tokenCache = new WeakMap<Memory, string[][]>();
-const queryCache = new WeakMap<Memory[], ReturnType<typeof buildIndex>>();
+const memoryTokenCache = new WeakMap<Memory, string[][]>();
+const conceptCache = new WeakMap<Memory, string[]>();
 
-export function indexSaves(memories: Memory[]): ReturnType<typeof buildIndex> {
+/** Meanings in a save that was never analysed, so "laal" still finds a note that says "red". */
+function meanings(memory: Memory): string[] {
+  let found = conceptCache.get(memory);
+  if (!found) {
+    const shown = memory.private ? [] : [memory.source.caption ?? '', memory.title];
+    found = [...new Set(concepts([memory.note ?? '', ...memory.extraNotes.map((item) => item.text), memory.chosenIntent ? chipLabel(memory.chosenIntent) : '', ...shown].join(' ')))];
+    conceptCache.set(memory, found);
+  }
+  return found;
+}
+const queryCache = new WeakMap<Memory[], { catKey: string; query: ReturnType<typeof buildIndex> }>();
+
+export function indexSaves(memories: Memory[], categories: Category[] = []): ReturnType<typeof buildIndex> {
+  const catKey = categories.map((c) => `${c.id}:${c.name}`).join('|');
   const existing = queryCache.get(memories);
-  if (existing) return existing;
-  const query = buildIndex(memories);
-  queryCache.set(memories, query);
+  if (existing && existing.catKey === catKey) return existing.query;
+  const query = buildIndex(memories, categories);
+  queryCache.set(memories, { catKey, query });
   return query;
 }
 
-function buildIndex(memories: Memory[]) {
-  const dictionary = new Map<string, Map<Memory, Set<number>>>();
+function buildIndex(memories: Memory[], categories: Category[]) {
+  const catNames = new Map(categories.map((c) => [c.id, c.name]));
+  const dictionary = new Map<string, Map<Memory, number>>();
   const platforms = new Map<Platform, Memory[]>();
+  const analyzed: Memory[] = [];
+  const sorted: Memory[] = [];
+
   for (const memory of memories) {
-    const group = platforms.get(memory.source.platform) ?? [];
-    group.push(memory);
-    platforms.set(memory.source.platform, group);
-    let indexed = tokenCache.get(memory);
+    const group = platforms.get(memory.source.platform);
+    if (group) group.push(memory);
+    else platforms.set(memory.source.platform, [memory]);
+
+    if (memory.sample || memory.analysis) analyzed.push(memory);
+    else if (memory.chosenIntent || memory.categoryId) sorted.push(memory);
+
+    let indexed = memoryTokenCache.get(memory);
     if (!indexed) {
-      indexed = fields.map((field) => [...new Set(tokens(field.text(memory)))]);
-      tokenCache.set(memory, indexed);
+      indexed = fields.slice(0, 6).map((field) => [...new Set(tokens(field.text(memory, '')))]);
+      memoryTokenCache.set(memory, indexed);
     }
-    indexed.forEach((terms, i) => {
-      for (const token of terms) {
+    for (let i = 0; i < 6; i++) {
+      const bit = fields[i].bit;
+      const terms = indexed[i];
+      for (let t = 0; t < terms.length; t++) {
+        const token = terms[t];
         let postings = dictionary.get(token);
-        if (!postings) dictionary.set(token, postings = new Map());
-        let locations = postings.get(memory);
-        if (!locations) postings.set(memory, locations = new Set());
-        locations.add(i);
+        if (!postings) {
+          postings = new Map();
+          dictionary.set(token, postings);
+        }
+        postings.set(memory, (postings.get(memory) ?? 0) | bit);
       }
-    });
+    }
+    if (memory.categoryId && !memory.private) {
+      const catName = catNames.get(memory.categoryId);
+      if (catName) {
+        const catBit = fields[6].bit;
+        for (const token of new Set(tokens(catName))) {
+          let postings = dictionary.get(token);
+          if (!postings) {
+            postings = new Map();
+            dictionary.set(token, postings);
+          }
+          postings.set(memory, (postings.get(memory) ?? 0) | catBit);
+        }
+      }
+    }
   }
+
   const orderedTerms = [...dictionary.keys()].sort();
   const lowerBound = (term: string) => {
     let low = 0;
@@ -61,25 +114,32 @@ function buildIndex(memories: Memory[]) {
     return low;
   };
 
-  return (query: string, platform?: Platform): SearchHit[] => {
+  const find = (query: string, platform?: Platform): SearchHit[] => {
     const terms = [...new Set(tokens(query))];
     if (!terms.length) return platform ? (platforms.get(platform) ?? []).map((memory) => ({ memory, reasons: [], score: 0 })) : [];
-    const matches = new Map<Memory, { termCount: number; locations: Set<number> }>();
-    for (const term of terms) {
-      const byTerm = new Map<Memory, Set<number>>();
+    const matches = new Map<Memory, { termCount: number; mask: number }>();
+
+    for (let ti = 0; ti < terms.length; ti++) {
+      const term = terms[ti];
+      const byTerm = new Map<Memory, number>();
       for (let i = lowerBound(term); orderedTerms[i]?.startsWith(term); i++) {
-        for (const [memory, locations] of dictionary.get(orderedTerms[i])!) {
+        const postings = dictionary.get(orderedTerms[i])!;
+        for (const [memory, mask] of postings) {
           if (platform && memory.source.platform !== platform) continue;
-          const union = byTerm.get(memory) ?? new Set<number>();
-          for (const field of locations) union.add(field);
-          byTerm.set(memory, union);
+          // Early exit: for subsequent terms, only consider memories matching all previous terms.
+          if (ti > 0 && !matches.has(memory)) continue;
+          byTerm.set(memory, (byTerm.get(memory) ?? 0) | mask);
         }
       }
-      for (const [memory, locations] of byTerm) {
-        const hit = matches.get(memory) ?? { termCount: 0, locations: new Set<number>() };
-        hit.termCount++;
-        for (const field of locations) hit.locations.add(field);
-        matches.set(memory, hit);
+      if (byTerm.size === 0) return [];
+      for (const [memory, mask] of byTerm) {
+        const hit = matches.get(memory);
+        if (hit) {
+          hit.termCount++;
+          hit.mask |= mask;
+        } else {
+          matches.set(memory, { termCount: 1, mask });
+        }
       }
     }
 
@@ -88,29 +148,54 @@ function buildIndex(memories: Memory[]) {
       if (hit.termCount !== terms.length) continue;
       const reasons: MatchReason[] = [];
       let score = terms.length;
-      fields.forEach(({ lane, reason, weight }, i) => {
-        if (!hit.locations.has(i)) return;
-        reasons.push({ lane, text: reason });
-        score += weight;
-      });
+      for (let i = 0; i < fields.length; i++) {
+        const f = fields[i];
+        if (!(hit.mask & f.bit)) continue;
+        reasons.push({ lane: f.lane, text: f.reason });
+        score += f.weight;
+      }
       results.push({ memory, reasons, score });
     }
     return results.sort(compare);
   };
+
+  const categoryMeanings = new Map(categories.map((c) => [c.id, concepts(c.name)]));
+  /** Saves the user sorted or gave a reason to, never analysed, that share every meaning in the query, or any of them. */
+  const alike = (terms: string[], share: 'every' | 'some') => (terms.length ? sorted : []).filter((memory) => {
+    const inCategory = memory.categoryId ? categoryMeanings.get(memory.categoryId) ?? [] : [];
+    return terms[share]((term) => meanings(memory).some((c) => sameConcept(term, c)) || inCategory.some((c) => sameConcept(term, c)));
+  });
+
+  return Object.assign(find, { analyzed, alike });
 }
 
 const compare = (a: SearchHit, b: SearchHit) => b.score - a.score || b.memory.createdAt.localeCompare(a.memory.createdAt);
 
-/** Keep the prototype's concept, evidence and date matches alongside indexed matches. */
-export function searchLibrary(query: string, memories: Memory[], categories: Category[], find: ReturnType<typeof indexSaves>, platform?: Platform, semantic?: Map<string, number>): SearchHit[] {
+/** Keep the prototype's concept, evidence and date matches alongside fast bitmask-indexed matches. */
+export function searchLibrary(
+  query: string,
+  memories: Memory[],
+  categories: Category[],
+  find: ReturnType<typeof indexSaves>,
+  platform?: Platform,
+  semantic?: Map<string, number>,
+): SearchHit[] {
   const now = new Date();
-  const { time } = parseQuery(query, now);
+  const { time, terms } = parseQuery(query, now);
   const indexed = find(query, platform);
   if (!query.trim()) return indexed;
-  const legacy = memories.filter((m) => (!platform || m.source.platform === platform) &&
-    (time || m.sample || m.analysis || m.chosenIntent || m.categoryId || semantic?.has(m.id)));
+
   const combined = new Map(indexed.map((hit) => [hit.memory.id, hit]));
-  for (const hit of search(query, legacy, categories, now, semantic)) {
+  const onPlatform = (m: Memory) => !platform || m.source.platform === platform;
+  const score = (pool: Memory[]) => (pool.length ? search(query, pool, categories, now, semantic) : []);
+  // Only scan saves that actually need concept/evidence/time/semantic scoring.
+  const hits = time || semantic?.size
+    ? score(memories.filter(onPlatform))
+    : score([...find.analyzed, ...find.alike(terms, 'every').filter((m) => !combined.has(m.id))].filter(onPlatform));
+  // Nothing has all of it: a half-remembered query may still have one word right.
+  if (!hits.length && !indexed.length) hits.push(...score(find.alike(terms, 'some').filter(onPlatform)));
+
+  for (const hit of hits) {
     const existing = combined.get(hit.memory.id);
     if (!existing) combined.set(hit.memory.id, hit);
     else {

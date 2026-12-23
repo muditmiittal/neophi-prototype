@@ -25,9 +25,12 @@ import {
   setPrivate,
   setReminder,
   toggleProject,
+  getSaveStatus,
+  retryPendingSave,
   undoLedger,
   useStore,
 } from '../store/store';
+import { DURABILITY_LABEL } from '../store/durability';
 import { INTENT_CHIPS } from '../store/types';
 import { AddWords } from './AddWords';
 import { MetaPreview } from './ReelMedia';
@@ -134,6 +137,20 @@ export function Detail() {
           {m.source.author && <span>{m.source.author}</span>}
           <span>Saved {fmtDate(m.createdAt)}</span>
           {m.sample && <span className="stamp">Sample</span>}
+          {(() => {
+            const d = getSaveStatus(m.id);
+            const cls = d.state === 'needs_help' ? 'stamp stamp-warn' : d.state === 'waiting' ? 'stamp' : 'stamp stamp-teal';
+            return (
+              <>
+                <span className={cls} title={d.reason}>{DURABILITY_LABEL[d.state]}</span>
+                {d.state === 'needs_help' && (
+                  <button type="button" className="link-btn" onClick={() => void retryPendingSave()}>
+                    Retry save
+                  </button>
+                )}
+              </>
+            );
+          })()}
           {m.private ? <span className="stamp stamp-warn">Private: AI off</span> : <span className={`stamp${readable && sourceReadable(m.sourceNow) ? ' stamp-teal' : ' stamp-warn'}`}>{STATE_COPY[evidenceState].stamp}</span>}
         </p>
         {m.source.url && (
