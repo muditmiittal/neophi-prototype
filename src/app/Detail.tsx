@@ -5,6 +5,7 @@ import { sourceReadable } from '../ai/guard';
 import { Frame } from '../components/Frame';
 import { Icon } from '../components/Icon';
 import { IntentLadder, Lanes, STATE_COPY } from '../components/Lanes';
+import { canGoBack, isWide } from '../lib/browser';
 import { download, memoryToMarkdown } from '../lib/exporting';
 import { contentBrief, recipeSteps, type Draft } from '../lib/outcomes';
 import { PLATFORMS } from '../lib/platforms';
@@ -28,6 +29,7 @@ import {
   useStore,
 } from '../store/store';
 import { INTENT_CHIPS } from '../store/types';
+import { AddWords } from './AddWords';
 import { MetaPreview } from './ReelMedia';
 import { LinkPreviewImage, ConfirmButton, DraftView, EmptyState, PlainCard, PlatformBadge, useOnline, useToast } from './ui';
 
@@ -112,9 +114,15 @@ export function Detail() {
   return (
     <article className="detail">
       <p className="detail-back">
-        <Link to="/app/library">
-          <Icon name="back" /> Library
-        </Link>
+        {canGoBack() ? (
+          <button type="button" className="link-btn" onClick={() => navigate(-1)}>
+            <Icon name="back" /> Back
+          </button>
+        ) : (
+          <Link to="/app/library">
+            <Icon name="back" /> Library
+          </Link>
+        )}
       </p>
       <header className="detail-head">
         <h1>{m.title}</h1>
@@ -217,17 +225,6 @@ export function Detail() {
               )}
             </div>
           )}
-          <form className="detail-tags set-row" onSubmit={(event) => {
-            event.preventDefault();
-            setTags(m.id, String(new FormData(event.currentTarget).get('tags') ?? ''));
-            toast('Tags saved.');
-          }}>
-            <label className="field">
-              <span>Tags</span>
-              <input key={m.id} className="input" name="tags" defaultValue={m.tags?.join(', ')} placeholder="Separate tags with commas" />
-            </label>
-            <button className="btn btn-small" type="submit">Save tags</button>
-          </form>
           {m.thumb && (
             <p className="hint">
               Key frame made on this device. The original file was not stored.
@@ -237,8 +234,8 @@ export function Detail() {
           {m.sample && isVideo && <p className="hint">Sample clip: a drawing with a timeline, not a real video. Drag the timeline or tap an evidence chip.</p>}
 
           {features.momentPins && isVideo && (
-            <section className="pins" aria-labelledby="pins-title">
-              <h2 id="pins-title">Moment pins</h2>
+            <details key={m.id} className="pins" open={isWide()}>
+              <summary>Moment pins{m.momentPins.length > 0 && ` (${m.momentPins.length})`}</summary>
               {m.momentPins.length === 0 && <p className="hint">Pin the seconds that matter, so you never scrub for them again.</p>}
               <ul>
                 {m.momentPins.map((p) => (
@@ -281,7 +278,7 @@ export function Detail() {
                   <Icon name="pin" /> Pin from {fmtTime(time)}
                 </button>
               </form>
-            </section>
+            </details>
           )}
         </div>
 
@@ -289,6 +286,7 @@ export function Detail() {
           <section className="why" aria-labelledby="why-title">
             <h2 id="why-title">Why you saved it</h2>
             <p className={`why-text why-${reason.rung}${/[ऀ-ॿ]/.test(reason.text) ? ' deva' : ''}`}>{reason.text}</p>
+            <AddWords key={m.id} memory={m} />
             <IntentLadder note={m.note} chosenIntent={m.chosenIntent} analysis={a} suggestionsRemoved={m.suggestionsRemoved} projectNames={projectNames} />
             {features.intentChips && (
               <div className="why-chips" role="group" aria-label="Your chosen reason">
@@ -403,6 +401,17 @@ export function Detail() {
                 ))}
               </div>
             )}
+            <form className="detail-tags set-row" onSubmit={(event) => {
+              event.preventDefault();
+              setTags(m.id, String(new FormData(event.currentTarget).get('tags') ?? ''));
+              toast('Tags saved.');
+            }}>
+              <label className="field">
+                <span>Tags</span>
+                <input key={m.id} className="input" name="tags" defaultValue={m.tags?.join(', ')} placeholder="Separate tags with commas" />
+              </label>
+              <button className="btn btn-small" type="submit">Save tags</button>
+            </form>
             {features.privateMemories && (
               <label className="check">
                 <input type="checkbox" checked={m.private} onChange={(e) => setPrivate(m.id, e.target.checked)} />

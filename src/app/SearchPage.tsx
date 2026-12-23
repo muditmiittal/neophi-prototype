@@ -92,7 +92,7 @@ export function SearchPage() {
         }}
       >
         <Icon name="search" />
-        <input className="input" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Type what you remember, in any mix of English and Hindi" aria-label="What do you remember?" autoFocus />
+        <input className="input" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Anything you recall" aria-label="What do you remember?" autoFocus />
         <button className="btn btn-primary" type="submit">
           Search
         </button>
@@ -104,16 +104,23 @@ export function SearchPage() {
           {platforms.map(({ platform: id, label }) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
-      <p className="search-examples">
+      {!q.trim() && memories.some((m) => m.sample) && <p className="search-examples">
         <span className="hint">Try</span>
         {EXAMPLES.map((e) => (
           <button key={e} type="button" className="chip" onClick={() => updateQuery(e)}>
             {e}
           </button>
         ))}
-      </p>
+      </p>}
 
-      {!q.trim() && !platform ? (
+      {memories.length === 0 ? (
+        <EmptyState title="Nothing saved yet" icon="search">
+          <p>Once you save a few things, you can find them here by whatever you remember, in English, Hindi or a mix.</p>
+          <Link className="btn btn-primary" to="/app/capture">
+            <Icon name="plus" /> Save something
+          </Link>
+        </EmptyState>
+      ) : !q.trim() && !platform ? (
         <EmptyState title="Describe it the way you remember it" icon="search">
           <p>Search a title, note, tag or link, or choose a platform.</p>
         </EmptyState>

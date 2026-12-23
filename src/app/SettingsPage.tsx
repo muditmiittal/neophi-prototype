@@ -202,31 +202,6 @@ export function SettingsPage() {
         <p>Your library and settings live on this device.</p>
       </header>
 
-      {hasFeature('paywall', entitlement) && <section className="set-sec" aria-labelledby="set-plan">
-        <h2 id="set-plan">Plan</h2>
-        <p>{effectivePlan(entitlement) === 'pro' ? 'Pro' : 'Free'}</p>
-        <Link className="btn btn-small" to="/app/pro">View plans</Link>
-      </section>}
-      <DeviceReminderSettings />
-      <ProviderSection />
-
-      <section className="set-sec" aria-labelledby="set-feat">
-        <h2 id="set-feat">Features</h2>
-        <ul className="toggles">
-          {FEATURES.map((f) => (
-            <li key={f.id}>
-              <label className="check">
-                <input type="checkbox" checked={settings.features[f.id] !== false} onChange={(e) => setFeature(f.id, e.target.checked)} />
-                <span>
-                  <b>{f.label}</b>
-                  <small>{f.hint}</small>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <section className="set-sec" aria-labelledby="set-lang">
         <h2 id="set-lang">Language</h2>
         <div className="set-row">
@@ -242,22 +217,7 @@ export function SettingsPage() {
         <p className="hint">The interface is in English for now. Notes and search work in English, Hindi and Hinglish, in Devanagari or Latin script.</p>
       </section>
 
-      <section className="set-sec" aria-labelledby="set-ret">
-        <h2 id="set-ret">Retention of uploads</h2>
-        <p>An upload is reduced to one small key frame on your device. The original image or video is never stored. Choose how long the key frame is kept:</p>
-        <div className="seg seg-text" role="radiogroup" aria-label="Keep key frames for">
-          {([1, 7, 0] as const).map((d) => (
-            <button key={d} type="button" role="radio" aria-checked={settings.retentionDays === d} aria-pressed={settings.retentionDays === d} onClick={() => updateSettings({ retentionDays: d })}>
-              {d === 0 ? 'Until I delete the memory' : d === 1 ? '1 day' : '7 days'}
-            </button>
-          ))}
-        </div>
-        <p className="hint">Applies to uploads from now on. When the time is up the key frame is removed the next time the app opens; your note and the recorded text stay. {thumbs} key frame{thumbs === 1 ? ' is' : 's are'} stored now.</p>
-      </section>
-
-      {settings.features.rules && <RulesSection />}
-
-      <Bridges />
+      <DeviceReminderSettings />
 
       <section className="set-sec" aria-labelledby="set-import">
         <h2 id="set-import">Bring saves in</h2>
@@ -285,7 +245,60 @@ export function SettingsPage() {
           {importMsg || 'From Instagram: Accounts Centre, Your information and permissions, Download your information, format JSON. From a browser: export your bookmarks as an HTML file. Links only are imported, into your Inbox; no media, and nothing is sent anywhere. Both readers were tested on hand-made files, not yet on real exports.'}
         </p>
         <p className="hint">Reddit and TikTok data files are not read yet: their file formats have not been confirmed.</p>
-        <DmReplay />
+      </section>
+
+      {hasFeature('export', entitlement) && <section className="set-sec" aria-labelledby="set-export">
+        <h2 id="set-export">Export everything</h2>
+        <div className="set-row">
+          <button type="button" className="btn btn-small" onClick={() => exportFile('neophi-export.json', toJson(state), 'application/json')}>
+            <Icon name="download" /> JSON (complete)
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => exportFile('neophi-export.md', toMarkdown(state), 'text/markdown')}>
+            <Icon name="download" /> Markdown
+          </button>
+          <button type="button" className="btn btn-small" onClick={() => exportFile('neophi-export.csv', toCsv(state), 'text/csv')}>
+            <Icon name="download" /> CSV
+          </button>
+        </div>
+      </section>}
+
+      <section className="set-sec" aria-labelledby="set-suggest">
+        <h2 id="set-suggest">AI suggestions</h2>
+        <p>
+          {settings.provider === 'gemini'
+            ? "New saves are sent to Google's Gemini API through your own server. Private saves are never sent."
+            : 'Suggestions come from simple rules on this device. Nothing is sent to an AI service.'}
+        </p>
+      </section>
+
+      <section className="set-sec" aria-labelledby="set-feat">
+        <h2 id="set-feat">Features</h2>
+        <ul className="toggles">
+          {FEATURES.map((f) => (
+            <li key={f.id}>
+              <label className="check">
+                <input type="checkbox" checked={settings.features[f.id] !== false} onChange={(e) => setFeature(f.id, e.target.checked)} />
+                <span>
+                  <b>{f.label}</b>
+                  <small>{f.hint}</small>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="set-sec" aria-labelledby="set-ret">
+        <h2 id="set-ret">Retention of uploads</h2>
+        <p>An upload is reduced to one small key frame on your device. The original image or video is never stored. Choose how long the key frame is kept:</p>
+        <div className="seg seg-text" role="radiogroup" aria-label="Keep key frames for">
+          {([1, 7, 0] as const).map((d) => (
+            <button key={d} type="button" role="radio" aria-checked={settings.retentionDays === d} aria-pressed={settings.retentionDays === d} onClick={() => updateSettings({ retentionDays: d })}>
+              {d === 0 ? 'Until I delete the memory' : d === 1 ? '1 day' : '7 days'}
+            </button>
+          ))}
+        </div>
+        <p className="hint">Applies to uploads from now on. When the time is up the key frame is removed the next time the app opens; your note and the recorded text stay. {thumbs} key frame{thumbs === 1 ? ' is' : 's are'} stored now.</p>
       </section>
 
       <section className="set-sec" aria-labelledby="set-stored">
@@ -316,7 +329,7 @@ export function SettingsPage() {
             )}
           </li>
           <li>
-            About <b className="tnum">{Math.max(1, Math.round(bytes / 1024))}</b> KB in this browser's local storage. Instagram messages may also be temporarily queued on the capture server; see Privacy.
+            About <b className="tnum">{Math.max(1, Math.round(bytes / 1024))}</b> KB on this device. Instagram messages may also be temporarily queued on the capture server; see Privacy.
           </li>
         </ul>
         <p className="hint">
@@ -324,20 +337,21 @@ export function SettingsPage() {
         </p>
       </section>
 
-      {hasFeature('export', entitlement) && <section className="set-sec" aria-labelledby="set-export">
-        <h2 id="set-export">Export everything</h2>
-        <div className="set-row">
-          <button type="button" className="btn btn-small" onClick={() => exportFile('neophi-export.json', toJson(state), 'application/json')}>
-            <Icon name="download" /> JSON (complete)
-          </button>
-          <button type="button" className="btn btn-small" onClick={() => exportFile('neophi-export.md', toMarkdown(state), 'text/markdown')}>
-            <Icon name="download" /> Markdown
-          </button>
-          <button type="button" className="btn btn-small" onClick={() => exportFile('neophi-export.csv', toCsv(state), 'text/csv')}>
-            <Icon name="download" /> CSV
-          </button>
-        </div>
+      <Bridges />
+
+      {hasFeature('paywall', entitlement) && <section className="set-sec" aria-labelledby="set-plan">
+        <h2 id="set-plan">Plan</h2>
+        <p>{effectivePlan(entitlement) === 'pro' ? 'Pro' : 'Free'}</p>
+        <Link className="btn btn-small" to="/app/pro">View plans</Link>
       </section>}
+
+      <details className="set-sec set-testers">
+        <summary>For testers</summary>
+        <p>Parts of the prototype that need a local server, use invented data, or are not finished.</p>
+        <ProviderSection />
+        {settings.features.rules && <RulesSection />}
+        <DmReplay />
+      </details>
 
       <section className="set-sec set-danger" aria-labelledby="set-del">
         <h2 id="set-del">Delete everything</h2>

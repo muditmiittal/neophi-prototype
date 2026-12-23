@@ -6,6 +6,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from
 import { Icon } from '../components/Icon';
 import { ThemeToggle, Wordmark } from '../components/SiteLayout';
 import { hasFeature } from '../lib/entitlements';
+import { screenTitle, showsWelcome } from '../lib/firstRun';
 import { inboxQueue } from '../lib/inbox';
 import { startStorage, storageConflict, storageFailed, storageReady, useStore } from '../store/store';
 import { CommandPalette } from './CommandPalette';
@@ -41,14 +42,15 @@ export default function AppRoot() {
 
   useEffect(() => {
     void startStorage();
-    document.title = `${APP_NAME}: Today and your library`;
   }, []);
   useEffect(() => {
+    document.title = `${screenTitle(pathname)} · ${APP_NAME}`;
     if (!pathname.startsWith('/app/m/')) window.scrollTo(0, 0);
   }, [pathname]);
 
   if (!storageReady) return <p className="app-boot" role="status">Opening your library</p>;
-  const showOnboarding = !state.onboarded && !pathname.startsWith('/app/capture') && pathname !== '/app/share';
+  const showOnboarding = showsWelcome(pathname, state);
+  const onSearchPage = pathname.startsWith('/app/search');
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -64,13 +66,13 @@ export default function AppRoot() {
         <a className="skip" href="#app-main">
           Skip to content
         </a>
-        <header className="app-bar">
+        <header className={`app-bar${onSearchPage ? ' is-search-page' : ''}`}>
           <a href="/" className="brand" aria-label={`${APP_NAME}, back to the site`}>
             <Wordmark />
           </a>
           <form className="app-search" role="search" onSubmit={onSearch}>
             <Icon name="search" />
-            <input className="input" type="search" placeholder="Half remember it? red shirt dance last month" aria-label="Search your library" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input className="input" type="search" placeholder="Search your saves" aria-label="Search your library" value={q} onChange={(e) => setQ(e.target.value)} />
           </form>
           <nav className="app-nav" aria-label="App">
             <NavLink to="/app/today"><Icon name="sun" /><span>Today</span></NavLink>

@@ -27,7 +27,7 @@ For iOS, run `npm run mobile:sync` on macOS and open `ios/App/App.xcodeproj` in 
 
 ## Verified in this workspace
 
-TypeScript, ESLint, 143 tests and the production web build passed. Chromium covered the 390, 768 and 1440 px layouts, online and offline sharing, clipboard paste, working preview and fallback behavior, indexed search, bookmarks import, both exports and the Pro placeholder. The Android debug build and lint passed, and the APK contains the share-target intent and offline web bundle. The iOS project parsed successfully with its extension embedded, and Capacitor synchronized its assets. Xcode compilation, device signing and physical share-sheet checks remain open.
+TypeScript, ESLint, 149 tests and the production web build passed. Chromium covered the 390, 768 and 1440 px layouts, online and offline sharing, clipboard paste, working preview and fallback behavior, indexed search, bookmarks import, both exports and the Pro placeholder. The Android debug build and lint passed, and the APK contains the share-target intent and offline web bundle. The iOS project parsed successfully with its extension embedded, and Capacitor synchronized its assets. Xcode compilation, device signing and physical share-sheet checks remain open.
 
 ## Next
 

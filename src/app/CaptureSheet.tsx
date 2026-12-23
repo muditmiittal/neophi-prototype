@@ -52,6 +52,9 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     const d = dialog.current;
     if (d && !d.open) d.showModal();
+    // showModal focuses the first control, which is Close. Go to the first empty field instead.
+    d?.querySelector<HTMLElement>(sharedUrl(params) ? 'textarea' : '#cap-url')?.focus();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const onFile = async (file: File | undefined) => {
@@ -91,12 +94,12 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
     setBusy(true);
     const result = capture({ sharedTitle: params.get('title') || undefined, sharedText: params.get('text') || undefined, url: link, note, noteLanguage: lang, chosenIntent: chip, isPrivate, upload: upload ?? undefined, channel: params.has('text') || params.has('title') ? 'share' : undefined });
     const saved = await flushLocal();
-    toast(!saved ? 'Saved for this session. Device storage is unavailable.' : result.duplicate ? 'Updated the link already in your library.' : 'Saved to your Inbox.');
-    navigate(`/app/m/${result.id}`);
+    toast(!saved ? 'Saved for this session. Device storage is unavailable.' : result.duplicate ? 'Updated the link already in your library.' : 'Saved. It is also waiting in your Inbox.');
+    navigate(`/app/m/${result.id}`, { replace: true });
   };
 
   return (
-    <dialog ref={dialog} className="sheet" aria-labelledby="capture-title" onClose={onClose} onCancel={onClose}>
+    <dialog ref={dialog} className="sheet" aria-labelledby="capture-title" onClose={onClose}>
       <form onSubmit={submit} noValidate>
         <header className="sheet-head">
           <h2 id="capture-title">Save something</h2>
@@ -110,6 +113,7 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
         <label className="field">
           <span>Link</span>
           <input
+            id="cap-url"
             className="input"
             type="url"
             aria-label="Link"
@@ -122,7 +126,6 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
             }}
             aria-invalid={error?.field === 'url'}
             aria-describedby="cap-url-hint"
-            autoFocus
           />
           <span id="cap-url-hint" className={error?.field === 'url' ? 'field-error' : 'hint'}>
             {error?.field === 'url' ? error.text : 'You can paste a link or text that contains a link.'}
@@ -131,7 +134,7 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
         <button className="btn btn-small" type="button" onClick={() => void paste()}>Paste from clipboard</button>
 
         <div className="field">
-          <span className="label">Or upload a screenshot, image or video</span>
+          <span className="label">Or a picture</span>
           {upload ? (
             <div className="cap-upload">
               <img src={upload.thumb} alt="Key frame of your upload" />
@@ -152,8 +155,8 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
             <label onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (!busy) void onFile(e.dataTransfer.files[0]); }} className={`cap-drop${busy ? ' is-busy' : ''}`}>
               <input type="file" className="sr-only" accept="image/*,video/*" onChange={(e) => void onFile(e.target.files?.[0])} disabled={busy} />
               <Icon name="upload" />
-              <span>{busy ? 'Reading the file on this device' : 'Drop a screenshot or choose a file'}</span>
-              <small>Up to {MAX_UPLOAD_MB} MB. Works when a link cannot be read.</small>
+              <span>{busy ? 'Reading the file on this device' : 'Choose a screenshot, picture or video'}</span>
+              <small>Up to {MAX_UPLOAD_MB} MB. Only one small frame is kept.</small>
             </label>
           )}
           {error?.field === 'file' && <span className="field-error">{error.text}</span>}
@@ -162,12 +165,12 @@ export function CaptureSheet({ onClose }: { onClose: () => void }) {
         <label className="field">
           <span>Why are you saving it? (optional)</span>
           <NoteInput value={note} onChange={setNote} lang={lang === 'hi' ? 'hi' : undefined} />
-          <span className="hint">Stored exactly as you type it. Leave it empty and it stays empty.</span>
+          <span className="hint">Stored exactly as you type it.</span>
           <span className="hint">
             <button type="button" className="btn btn-small" onClick={speak} disabled={listening} aria-describedby="voice-note-hint">
               {listening ? 'Listening...' : 'Speak your reason'}
             </button>{' '}
-            <span id="voice-note-hint" role="status">{voiceMsg || "Uses your browser speech recognition (Hindi or English). The text becomes your words."}</span>
+            <span id="voice-note-hint" role="status">{voiceMsg || 'Uses your browser\'s speech recognition.'}</span>
           </span>
         </label>
 

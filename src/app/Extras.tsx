@@ -84,15 +84,6 @@ export function Bridges() {
             Copy checklist
           </button>
         </li>
-        <li>
-          <div>
-            <b>Sign in with Google</b>
-            <small>Not built. The prototype has one demo account and no sign-in of any kind.</small>
-          </div>
-          <button type="button" className="btn btn-small" disabled>
-            Not available
-          </button>
-        </li>
       </ul>
     </section>
   );

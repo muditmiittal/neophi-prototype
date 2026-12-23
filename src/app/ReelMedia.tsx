@@ -24,10 +24,12 @@ export function hasReelCover(memory: Memory) {
   return !memory.private && (memory.source.platform === 'instagram' || memory.mediaKind === 'video');
 }
 
+/** A stored frame or sample art. Without one the cover is a plain card of the user's words. */
+export const hasCoverPicture = (memory: Memory) => Boolean(memory.thumb || (memory.sceneId && memory.sceneId !== 'none'));
+
 export function ReelMedia({ memory }: { memory: Memory }) {
   const instagram = memory.source.platform === 'instagram';
-  const visual = memory.thumb || (memory.sceneId && memory.sceneId !== 'none');
-  if (!visual)
+  if (!hasCoverPicture(memory))
     // No stored picture: the designed plain card, not an empty cover (SCREEN_SPEC 7.5).
     return (
       <div className="reel-media">

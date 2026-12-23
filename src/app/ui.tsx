@@ -11,7 +11,7 @@ import { morphTo } from '../lib/morph';
 import { fmtDate, reasonOf } from '../lib/reason';
 import { PLATFORMS } from '../lib/platforms';
 import { hasPicture, plainCardFacts } from '../lib/preview';
-import { analyseMemory, moveMemory } from '../store/store';
+import { analyseMemory } from '../store/store';
 import { hasReelCover, ReelMedia } from './ReelMedia';
 import type { Category, Memory, Platform, Project } from '../store/types';
 
@@ -125,8 +125,9 @@ export function Thumb({ m }: { m: Memory }) {
 export function MemoryCard({ m, categories, projects, view }: { m: Memory; categories: Category[]; projects: Project[]; view: 'grid' | 'list' }) {
   const reel = view === 'grid' && hasReelCover(m);
   const cat = categories.find((c) => c.id === m.categoryId);
+  // The plain card already shows the user's words in large type, so the line below it would only repeat them.
+  const wordsOnCard = view === 'grid' && !m.thumb && !hasPicture(m) && (reel || m.private || !m.imageUrl) && Boolean(m.note?.trim());
   const navigate = useNavigate();
-  const toast = useToast();
   return (
     <article
       className={`mcard mcard-${view}${reel ? ' mcard-reel' : ''}${m.status !== 'ready' ? ' is-busy' : ''}`}
@@ -164,7 +165,7 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
               Try again
             </button>
           </p>
-        ) : (
+        ) : wordsOnCard ? null : (
           <ReasonLine m={m} projects={projects} />
         )}
         <p className="mcard-meta">
@@ -175,26 +176,6 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
           {m.triage === 'archived' && <span className="stamp">Archived</span>}
           {!m.private && m.sourceNow !== 'available' && m.sourceNow !== 'user_provided' && m.sourceNow !== 'unsupported' && <span className="stamp stamp-warn">{STATE_COPY[m.sourceNow].stamp}</span>}
         </p>
-        {!m.private && (
-          <label className="mcard-move">
-            <span className="sr-only">Move {m.title} to a category</span>
-            <select
-              value={m.categoryId ?? ''}
-              onChange={(e) => {
-                const to = e.target.value || null;
-                moveMemory(m.id, to);
-                toast(`Moved to ${to ? (categories.find((c) => c.id === to)?.name ?? 'the category') : 'Not sure yet'}. Open the memory's ledger to undo.`);
-              }}
-            >
-              <option value="">Move to: Not sure yet</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  Move to: {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
     </article>
   );

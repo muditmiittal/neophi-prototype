@@ -269,7 +269,6 @@
   .tab-unsure {
     border-style: dashed;
   }
-  .lib-newcat,
   .lib-side .insights {
     display: none;
   }
@@ -1559,7 +1558,6 @@
 @media (max-width: 600px) {
   .inbox-card { grid-template-columns: minmax(0, 1fr); }
   .inbox-actions { display: grid; grid-template-columns: 1fr 1fr; }
-  .inbox-move { grid-column: 1 / -1; order: -1; }
 }
 @media (prefers-reduced-motion: reduce) { .inbox-bar > span { transition: none; } }
 
@@ -1719,3 +1717,72 @@
 .detail-tags .field {
   margin: 0;
 }
+
+/* Phone pass, 23 Dec 2026: actions within reach, one row per control group, 44 px touch targets. */
+.is-search-page .app-search { display: none; }
+.is-search-page .app-nav { margin-left: auto; }
+.add-words { justify-self: start; align-self: flex-start; }
+.add-words-form { display: grid; gap: 10px; }
+.add-words-form p { margin: 0; }
+.lib-filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.lib-filter-toggle, .lib-addcat { display: none; }
+.inbox-dock { display: grid; gap: 8px; }
+.pins > summary, .set-testers > summary { cursor: pointer; font-family: var(--display); font-size: 1.2rem; padding-block: 8px; }
+.pins[open] > summary { margin-bottom: 8px; }
+.set-testers > summary { font-size: 1.45rem; }
+.set-testers > .set-sec { border-top-width: 1px; border-top-color: var(--line); }
+.set-testers > .set-sec > h2 { font-size: 1.15rem; }
+.detail-back .link-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+@media (max-width: 959px) {
+  .lib-newcat:not(.is-open), .lib-filters:not(.is-open) { display: none; }
+  .lib-filter-toggle { display: inline-flex; }
+  .lib-addcat { display: block; }
+  .lib-filters { order: 3; flex-basis: 100%; }
+  .pf-list { flex-wrap: nowrap; overflow-x: auto; margin-inline: calc(var(--gutter) * -1); padding: 2px var(--gutter) 6px; }
+  .pf-list li { flex: none; }
+}
+@media (max-width: 820px) {
+  .app .btn-small, .app button.chip, .app a.chip, .app .select, .app .seg button { min-height: 44px; }
+  .app .check input { width: 24px; height: 24px; }
+  .app .check { min-height: 44px; }
+  .is-search-page { justify-content: flex-end; }
+  /* The bottom bar is fixed, so the Inbox buttons stop just above it. */
+  .inbox-dock {
+    position: sticky;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    z-index: 30;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: 10px var(--gutter);
+    background: var(--paper);
+    border-top: 1px solid var(--line);
+  }
+  .inbox-status:empty { display: none; }
+  /* At the top, so a message never covers the buttons at the bottom. */
+  .toast-region { bottom: auto; top: calc(70px + env(safe-area-inset-top)); }
+  .search-form .input { font-size: 1rem; }
+  .tabs, .pf-list { scroll-padding-inline: var(--gutter); }
+  .detail-left .frame { max-width: 260px; }
+}
+@media (max-width: 600px) {
+  .inbox-pic, .inbox-card .reel-media { max-width: 200px; }
+  .plain-hero { aspect-ratio: auto; min-height: 220px; }
+  .cap-drop { grid-template-columns: auto 1fr; justify-items: start; gap: 2px 12px; padding: 12px 14px; text-align: left; }
+  .cap-drop .icon { grid-row: span 2; align-self: center; font-size: 1.4rem; }
+}
+@media (max-width: 520px) {
+  .mgrid-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 12px; }
+  .mcard-grid:nth-child(n) .mcard-pic { rotate: none; }
+  .mcard-grid h3 { font-size: 0.98rem; }
+  .mcard-grid h3 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .mcard-grid .reason { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+  .mcard-grid .reason .icon { display: inline-block; vertical-align: -0.12em; }
+  .mcard-reel { padding: 0; background: none; border: 0; }
+  .mcard-grid .mcard-play, .mcard-grid .reel-open { display: none; }
+  .mcard-grid .plain-mark { display: none; }
+  .mcard-grid .plain-words { font-size: 1rem; }
+}
+.mcard-pic, .inbox-pic { text-decoration: none; }
+/* The arrow sits in the corner, clear of the picture. */
+.reel-open { place-self: end; margin: 12px; }
+/* The line under the card already names the source. */
+.mcard-reel .reel-source { display: none; }
