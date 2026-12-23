@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { getProvider } from '../ai/provider';
 import { cosine } from '../ai/text';
@@ -13,6 +13,7 @@ import { useStore } from '../store/store';
 import { EmptyState, Thumb } from './ui';
 
 const EXAMPLES = ['red shirt dance last month', 'laal shirt wala dance, pichle mahine', 'kasuri methi', 'subah wala rasta goa', 'बालकनी shelf', 'caption for cafe launch'];
+const PAGE_SIZE = 40;
 
 const LANE_CLASS: Record<MatchLane, string> = {
   'Your words': 'you',
@@ -36,7 +37,7 @@ export function SearchPage() {
   const q = params.get('q') ?? '';
   const platform = parsePlatform(params.get('platform') ?? undefined) ?? undefined;
   const platforms = useMemo(() => platformSummary(memories), [memories]);
-  const index = useMemo(() => indexSaves(memories), [memories]);
+  const index = useMemo(() => indexSaves(memories, categories), [memories, categories]);
   const updateQuery = (query: string, source: string | undefined = platform) => {
     const next = new URLSearchParams();
     if (query.trim()) next.set('q', query.trim());
@@ -44,10 +45,15 @@ export function SearchPage() {
     setParams(next);
   };
   const [text, setText] = useState(q);
+  const deferredText = useDeferredValue(text);
+  const [limit, setLimit] = useState(PAGE_SIZE);
   const [semantic, setSemantic] = useState<Map<string, number> | undefined>();
   const [semanticNote, setSemanticNote] = useState('');
 
   useEffect(() => setText(q), [q]);
+  useEffect(() => setLimit(PAGE_SIZE), [deferredText, platform]);
+
+  const activeQuery = deferredText;
 
   useEffect(() => {
     let cancelled = false;
@@ -78,7 +84,8 @@ export function SearchPage() {
     };
   }, [q, settings.provider, memories]);
 
-  const results = useMemo(() => searchLibrary(q, memories, categories, index, platform, semantic), [q, memories, categories, index, platform, semantic]);
+  const results = useMemo(() => searchLibrary(activeQuery, memories, categories, index, platform, semantic), [activeQuery, memories, categories, index, platform, semantic]);
+  const visible = results.slice(0, limit);
 
   return (
     <div className="search">
@@ -104,7 +111,7 @@ export function SearchPage() {
           {platforms.map(({ platform: id, label }) => <option key={id} value={id}>{label}</option>)}
         </select>
       </label>
-      {!q.trim() && memories.some((m) => m.sample) && <p className="search-examples">
+      {!activeQuery.trim() && memories.some((m) => m.sample) && <p className="search-examples">
         <span className="hint">Try</span>
         {EXAMPLES.map((e) => (
           <button key={e} type="button" className="chip" onClick={() => updateQuery(e)}>
@@ -120,7 +127,7 @@ export function SearchPage() {
             <Icon name="plus" /> Save something
           </Link>
         </EmptyState>
-      ) : !q.trim() && !platform ? (
+      ) : !activeQuery.trim() && !platform ? (
         <EmptyState title="Describe it the way you remember it" icon="search">
           <p>Search a title, note, tag or link, or choose a platform.</p>
         </EmptyState>
@@ -134,7 +141,7 @@ export function SearchPage() {
             {results.length} {results.length === 1 ? 'result' : 'results'}. {semanticNote}
           </p>
           <ol className="results">
-            {results.map(({ memory: m, reasons }) => (
+            {visible.map(({ memory: m, reasons }) => (
               <li key={m.id} className="result index-card">
                 <Link to={`/app/m/${m.id}`} className="result-pic polaroid" aria-hidden="true" tabIndex={-1}>
                   <Thumb m={m} />
@@ -163,6 +170,13 @@ export function SearchPage() {
               </li>
             ))}
           </ol>
+          {results.length > visible.length && (
+            <p className="search-more">
+              <button type="button" className="btn btn-quiet" onClick={() => setLimit((n) => n + PAGE_SIZE)}>
+                Show {Math.min(PAGE_SIZE, results.length - visible.length)} more ({results.length - visible.length} left)
+              </button>
+            </p>
+          )}
         </>
       )}
     </div>
