@@ -174,8 +174,10 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
           <span>{fmtDate(m.createdAt)}</span>
           <span>{PLATFORM_LABEL[m.source.platform]}</span>
           {(() => {
+            // A saved card stays as it was; its own page and Settings say "Saved on this device".
             const durability = getSaveStatus(m.id);
-            const cls = durability.state === 'needs_help' ? 'stamp stamp-warn' : durability.state === 'waiting' ? 'stamp' : 'stamp stamp-teal';
+            if (durability.state === 'saved') return null;
+            const cls = durability.state === 'needs_help' ? 'stamp stamp-warn' : 'stamp';
             return <span className={cls} title={durability.reason}>{DURABILITY_LABEL[durability.state]}</span>;
           })()}
           {m.sample && <span className="stamp">Sample</span>}

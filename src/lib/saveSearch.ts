@@ -1,15 +1,17 @@
+import { concepts, sameConcept } from '../ai/text';
 import { chipLabel } from './reason';
 import type { Category, Memory, Platform } from '../store/types';
 import { parseQuery, search, type MatchLane, type MatchReason, type SearchHit } from './search';
 
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'word' }) : undefined;
+// The quick path must split words exactly as the segmenter does, or a query and a note would disagree.
 // eslint-disable-next-line no-control-regex
-const NON_ASCII = /[^\x00-\x7f]/;
+const NEEDS_SEGMENTER = /[^\x00-\x7f]|[a-z0-9]['":,;][a-z0-9]/;
 
 function tokens(value: string): string[] {
   if (!value) return [];
   const text = value.normalize('NFKC').toLowerCase();
-  if (!NON_ASCII.test(text)) {
+  if (!NEEDS_SEGMENTER.test(text)) {
     return text.match(/[a-z0-9]+/g) ?? [];
   }
   return segmenter
@@ -28,6 +30,18 @@ const fields: { lane: MatchLane; bit: number; text: (m: Memory, catName: string)
 ];
 
 const memoryTokenCache = new WeakMap<Memory, string[][]>();
+const conceptCache = new WeakMap<Memory, string[]>();
+
+/** Meanings in a save that was never analysed, so "laal" still finds a note that says "red". */
+function meanings(memory: Memory): string[] {
+  let found = conceptCache.get(memory);
+  if (!found) {
+    const shown = memory.private ? [] : [memory.source.caption ?? '', memory.title];
+    found = [...new Set(concepts([memory.note ?? '', ...memory.extraNotes.map((item) => item.text), memory.chosenIntent ? chipLabel(memory.chosenIntent) : '', ...shown].join(' ')))];
+    conceptCache.set(memory, found);
+  }
+  return found;
+}
 const queryCache = new WeakMap<Memory[], { catKey: string; query: ReturnType<typeof buildIndex> }>();
 
 export function indexSaves(memories: Memory[], categories: Category[] = []): ReturnType<typeof buildIndex> {
@@ -44,6 +58,7 @@ function buildIndex(memories: Memory[], categories: Category[]) {
   const dictionary = new Map<string, Map<Memory, number>>();
   const platforms = new Map<Platform, Memory[]>();
   const analyzed: Memory[] = [];
+  const sorted: Memory[] = [];
 
   for (const memory of memories) {
     const group = platforms.get(memory.source.platform);
@@ -51,6 +66,7 @@ function buildIndex(memories: Memory[], categories: Category[]) {
     else platforms.set(memory.source.platform, [memory]);
 
     if (memory.sample || memory.analysis) analyzed.push(memory);
+    else if (memory.chosenIntent || memory.categoryId) sorted.push(memory);
 
     let indexed = memoryTokenCache.get(memory);
     if (!indexed) {
@@ -143,7 +159,14 @@ function buildIndex(memories: Memory[], categories: Category[]) {
     return results.sort(compare);
   };
 
-  return Object.assign(find, { analyzed });
+  const categoryMeanings = new Map(categories.map((c) => [c.id, concepts(c.name)]));
+  /** Saves the user sorted or gave a reason to, never analysed, that share every meaning in the query, or any of them. */
+  const alike = (terms: string[], share: 'every' | 'some') => (terms.length ? sorted : []).filter((memory) => {
+    const inCategory = memory.categoryId ? categoryMeanings.get(memory.categoryId) ?? [] : [];
+    return terms[share]((term) => meanings(memory).some((c) => sameConcept(term, c)) || inCategory.some((c) => sameConcept(term, c)));
+  });
+
+  return Object.assign(find, { analyzed, alike });
 }
 
 const compare = (a: SearchHit, b: SearchHit) => b.score - a.score || b.memory.createdAt.localeCompare(a.memory.createdAt);
@@ -158,19 +181,21 @@ export function searchLibrary(
   semantic?: Map<string, number>,
 ): SearchHit[] {
   const now = new Date();
-  const { time } = parseQuery(query, now);
+  const { time, terms } = parseQuery(query, now);
   const indexed = find(query, platform);
   if (!query.trim()) return indexed;
 
-  // Only scan saves that actually need concept/evidence/time/semantic scoring.
-  const pool = time || semantic?.size
-    ? memories.filter((m) => !platform || m.source.platform === platform)
-    : (find.analyzed ?? []).filter((m) => !platform || m.source.platform === platform);
-
-  if (!pool.length) return indexed;
-
   const combined = new Map(indexed.map((hit) => [hit.memory.id, hit]));
-  for (const hit of search(query, pool, categories, now, semantic)) {
+  const onPlatform = (m: Memory) => !platform || m.source.platform === platform;
+  const score = (pool: Memory[]) => (pool.length ? search(query, pool, categories, now, semantic) : []);
+  // Only scan saves that actually need concept/evidence/time/semantic scoring.
+  const hits = time || semantic?.size
+    ? score(memories.filter(onPlatform))
+    : score([...find.analyzed, ...find.alike(terms, 'every').filter((m) => !combined.has(m.id))].filter(onPlatform));
+  // Nothing has all of it: a half-remembered query may still have one word right.
+  if (!hits.length && !indexed.length) hits.push(...score(find.alike(terms, 'some').filter(onPlatform)));
+
+  for (const hit of hits) {
     const existing = combined.get(hit.memory.id);
     if (!existing) combined.set(hit.memory.id, hit);
     else {

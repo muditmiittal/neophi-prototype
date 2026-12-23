@@ -38,11 +38,11 @@ export function SearchPage() {
   const platform = parsePlatform(params.get('platform') ?? undefined) ?? undefined;
   const platforms = useMemo(() => platformSummary(memories), [memories]);
   const index = useMemo(() => indexSaves(memories, categories), [memories, categories]);
-  const updateQuery = (query: string, source: string | undefined = platform) => {
+  const updateQuery = (query: string, source: string | undefined = platform, replace = false) => {
     const next = new URLSearchParams();
     if (query.trim()) next.set('q', query.trim());
     if (source) next.set('platform', source);
-    setParams(next);
+    setParams(next, { replace });
   };
   const [text, setText] = useState(q);
   const deferredText = useDeferredValue(text);
@@ -84,7 +84,9 @@ export function SearchPage() {
     };
   }, [q, settings.provider, memories]);
 
-  const results = useMemo(() => searchLibrary(activeQuery, memories, categories, index, platform, semantic), [activeQuery, memories, categories, index, platform, semantic]);
+  // Meaning scores belong to the submitted query, not to words typed since.
+  const meaning = activeQuery.trim() === q.trim() ? semantic : undefined;
+  const results = useMemo(() => searchLibrary(activeQuery, memories, categories, index, platform, meaning), [activeQuery, memories, categories, index, platform, meaning]);
   const visible = results.slice(0, limit);
 
   return (
@@ -140,7 +142,8 @@ export function SearchPage() {
           <p className="hint" role="status">
             {results.length} {results.length === 1 ? 'result' : 'results'}. {semanticNote}
           </p>
-          <ol className="results">
+          {/* Results appear while typing, so keep the words in the address before leaving: Back returns to this list. */}
+          <ol className="results" onClickCapture={() => { if (text.trim() !== q) updateQuery(text, platform, true); }}>
             {visible.map(({ memory: m, reasons }) => (
               <li key={m.id} className="result index-card">
                 <Link to={`/app/m/${m.id}`} className="result-pic polaroid" aria-hidden="true" tabIndex={-1}>
