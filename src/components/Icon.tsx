@@ -34,6 +34,10 @@ const PATHS = {
   book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4zM5 17a3 3 0 0 1 3-3h11',
   play: 'M8 5l11 7-11 7z',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  inbox: 'M4 13l2.5-8h11L20 13v6H4v-6zM4 13h5l1 2h4l1-2h5',
+  camera: 'M4 8a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8zM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM16.8 7.2h.01',
+  screen: 'M3 6h18v12H3zM10 9.5v5l4.5-2.5z',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9M12 3c-2.5 2.6-3.7 5.6-3.7 9s1.2 6.4 3.7 9',
 } as const;
 
 export type IconName = keyof typeof PATHS;

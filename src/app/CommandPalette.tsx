@@ -57,6 +57,7 @@ export function CommandPalette() {
   const items: Item[] = useMemo(() => {
     const pages: Item[] = [
       { id: 'p-today', label: 'Today', hint: 'Go to', run: go('/app/today') },
+      { id: 'p-inbox', label: 'Inbox', hint: 'Go to', run: go('/app/inbox') },
       { id: 'p-lib', label: 'Library', hint: 'Go to', run: go('/app/library') },
       { id: 'p-save', label: 'Save something new', hint: 'Action', run: go('/app/capture') },
       { id: 'p-search', label: 'Search page', hint: 'Go to', run: go('/app/search') },

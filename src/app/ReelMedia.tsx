@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { Scene } from '../components/Scene';
 import type { Memory } from '../store/types';
+import { PlainCard } from './ui';
 
 export function InstagramPreview({ url, tile = false }: { url: string; tile?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -27,13 +28,23 @@ export function hasReelCover(memory: Memory) {
 export function ReelMedia({ memory }: { memory: Memory }) {
   const instagram = memory.source.platform === 'instagram';
   const visual = memory.thumb || (memory.sceneId && memory.sceneId !== 'none');
+  if (!visual)
+    // No stored picture: the designed plain card, not an empty cover (SCREEN_SPEC 7.5).
+    return (
+      <div className="reel-media">
+        <Link className="reel-plain" to={`/app/m/${memory.id}`} aria-label={`Open ${memory.title}`}>
+          <PlainCard m={memory} />
+        </Link>
+        {instagram && memory.source.url && !memory.sample && <InstagramPreview key={memory.source.url} url={memory.source.url} tile />}
+      </div>
+    );
   return (
     <div className="reel-media">
       <Link className="reel-cover" to={`/app/m/${memory.id}`} aria-label={`Open ${memory.title}`}>
         {memory.thumb ? <img src={memory.thumb} alt="" loading="lazy" /> : memory.sceneId && memory.sceneId !== 'none' && <Scene id={memory.sceneId} />}
         <span className="reel-source">{instagram ? 'Instagram' : 'Video'}</span>
         <span className="reel-open" aria-hidden="true"><Icon name="arrow" /></span>
-        <span className="reel-cover-status">{memory.sample ? 'Sample illustration' : visual ? 'Saved frame' : 'No preview frame'}</span>
+        <span className="reel-cover-status">{memory.sample ? 'Sample illustration' : 'Saved frame'}</span>
       </Link>
       {instagram && memory.source.url && !memory.sample && <InstagramPreview key={memory.source.url} url={memory.source.url} tile />}
     </div>

@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { resurface as dailyResurface } from '../lib/resurface';
 import { insights } from '../lib/extras';
+import { platformSummary } from '../lib/platforms';
 import { fmtDate } from '../lib/reason';
 import { acceptCategory, addCategory, mergeCategory, moveMemory, pinCategory, projectFromCategory, renameCategory, seedSamples, updateSettings, useStore } from '../store/store';
 import { UNSORTED, type Memory, type Platform } from '../store/types';
 import { CaptureSheet } from './CaptureSheet';
-import { EmptyState, MemoryCard, ReasonLine, useToast } from './ui';
+import { EmptyState, MemoryCard, PlatformBadge, ReasonLine, useToast } from './ui';
 
 type DateFilter = 'any' | '7' | '30' | 'older';
 const PRIVATE = 'private';
@@ -77,6 +78,7 @@ export function Library({ capture }: { capture: boolean }) {
     setResurfaced(pool[0].memory.id);
   };
   const back: Memory | undefined = memories.find((m) => m.id === resurfaced);
+  const sources = platformSummary(memories);
   const patterns = settings.features.insights ? insights(memories, categories, projects) : [];
 
   return (
@@ -139,6 +141,25 @@ export function Library({ capture }: { capture: boolean }) {
             <Icon name="plus" />
           </button>
         </form>
+
+        {sources.length > 0 && (
+          <nav className="pf-nav" aria-labelledby="pf-nav-title">
+            <h2 id="pf-nav-title" className="lib-side-title">
+              By source
+            </h2>
+            <ul className="pf-list">
+              {sources.map((p) => (
+                <li key={p.platform}>
+                  <Link className="pf-link" to={`/app/p/${p.platform}`}>
+                    <PlatformBadge platform={p.platform} />
+                    <span>{p.label}</span>
+                    <span className="tnum">{p.count}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )}
 
         {patterns.length > 0 && (
           <section className="insights" aria-labelledby="insights-title">

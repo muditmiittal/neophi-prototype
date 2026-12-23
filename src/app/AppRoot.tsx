@@ -4,9 +4,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { Icon } from '../components/Icon';
 import { ThemeToggle, Wordmark } from '../components/SiteLayout';
+import { inboxQueue } from '../lib/inbox';
 import { storageFailed, useStore } from '../store/store';
 import { CommandPalette } from './CommandPalette';
 import { Detail } from './Detail';
+import { Inbox } from './Inbox';
 import { InboxSync } from './InboxSync';
 import { Today } from './Today';
 import { DeviceReminders } from './DeviceReminders';
@@ -16,22 +18,8 @@ import { Onboarding } from './Onboarding';
 import { ProjectDetail, Projects } from './Projects';
 import { SearchPage } from './SearchPage';
 import { SettingsPage } from './SettingsPage';
-import { EmptyState, ToastContext } from './ui';
-
-function useOnline() {
-  const [online, setOnline] = useState(() => navigator.onLine);
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
-  return online;
-}
+import { PlatformView } from './PlatformView';
+import { EmptyState, ToastContext, useOnline } from './ui';
 
 export default function AppRoot() {
   const state = useStore();
@@ -61,6 +49,7 @@ export default function AppRoot() {
     navigate(`/app/search?q=${encodeURIComponent(q)}`);
   };
   const projectsOn = state.settings.features.projects;
+  const inboxCount = inboxQueue(state.memories).length;
 
   return (
     <ToastContext.Provider value={notify}>
@@ -78,6 +67,11 @@ export default function AppRoot() {
           </form>
           <nav className="app-nav" aria-label="App">
             <NavLink to="/app/today"><Icon name="sun" /><span>Today</span></NavLink>
+            <NavLink to="/app/inbox" aria-label={inboxCount ? `Inbox, ${inboxCount} waiting` : 'Inbox'}>
+              <Icon name="inbox" />
+              <span>Inbox</span>
+              {inboxCount > 0 && <span className="nav-count tnum" aria-hidden="true">{inboxCount > 99 ? '99+' : inboxCount}</span>}
+            </NavLink>
             <NavLink to="/app/library">
               <Icon name="grid" />
               <span>Library</span>
@@ -122,9 +116,11 @@ export default function AppRoot() {
           <Routes>
             <Route index element={state.memories.length ? <Navigate to="/app/today" replace /> : <Library capture={false} />} />
             <Route path="today" element={<Today />} />
+            <Route path="inbox" element={<Inbox />} />
             <Route path="library" element={<Library capture={false} />} />
             <Route path="capture" element={<Library capture />} />
             <Route path="m/:id" element={<Detail />} />
+            <Route path="p/:platform" element={<PlatformView />} />
             <Route path="search" element={<SearchPage />} />
             <Route path="projects" element={<Projects />} />
             <Route path="projects/:id" element={<ProjectDetail />} />

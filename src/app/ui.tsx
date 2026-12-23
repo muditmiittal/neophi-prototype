@@ -1,22 +1,83 @@
 // Shared pieces of the app: toast, memory card, draft view, two-step confirm.
 
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Icon } from '../components/Icon';
+import { Icon, type IconName } from '../components/Icon';
 import { STATE_COPY } from '../components/Lanes';
 import { Scene } from '../components/Scene';
 import { download } from '../lib/exporting';
 import { draftToMarkdown, type Draft } from '../lib/outcomes';
 import { morphTo } from '../lib/morph';
 import { fmtDate, reasonOf } from '../lib/reason';
+import { hasPicture, plainCardFacts } from '../lib/preview';
 import { analyseMemory, moveMemory } from '../store/store';
 import { hasReelCover, ReelMedia } from './ReelMedia';
-import type { Category, Memory, Project } from '../store/types';
+import type { Category, Memory, Platform, Project } from '../store/types';
 
 export const ToastContext = createContext<(text: string) => void>(() => undefined);
 export const useToast = () => useContext(ToastContext);
 
 export const PLATFORM_LABEL = { instagram: 'Instagram', youtube: 'YouTube', web: 'Web page', upload: 'Your upload' } as const;
+
+export function useOnline() {
+  const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}
+
+export const PLATFORM_ICON: Record<Platform, IconName> = { instagram: 'camera', youtube: 'screen', web: 'globe', upload: 'upload' };
+
+/** A small round source mark. Decorative unless given a label. */
+export function PlatformBadge({ platform, label }: { platform: Platform; label?: string }) {
+  return (
+    <span className="pf-badge" data-platform={platform}>
+      <Icon name={PLATFORM_ICON[platform]} label={label} />
+    </span>
+  );
+}
+
+/**
+ * The plain card (SCREEN_SPEC 7.5): for a save with no stored picture. A platform colour band, a large
+ * platform mark, the site, the user's own words in large type (exactly as stored; CSS may clip long ones
+ * on small cards, the string is never changed) and the saved date. `hero` is the detail-page size.
+ */
+export function PlainCard({ m, hero = false }: { m: Memory; hero?: boolean }) {
+  const f = plainCardFacts(m);
+  const deva = f.words ? /[ऀ-ॿ]/.test(f.words) : false;
+  return (
+    <span className={`thumb plain${hero ? ' plain-hero' : ''}`} data-platform={f.platform}>
+      <span className="plain-band">
+        <Icon name={PLATFORM_ICON[f.platform]} />
+        <span>{f.platformLabel}</span>
+        {f.private && <span className="plain-lock"><Icon name="lock" label="Private" /></span>}
+      </span>
+      <span className="plain-mark" aria-hidden="true">
+        <Icon name={f.private ? 'lock' : PLATFORM_ICON[f.platform]} />
+      </span>
+      {f.words ? (
+        <span className={`plain-words${deva ? ' deva' : ''}`}>
+          <span className="sr-only">{f.wordsFrom === 'later_note' ? 'Your later note: ' : 'Your note: '}</span>
+          {f.words}
+        </span>
+      ) : (
+        <span className="plain-words plain-none">No note</span>
+      )}
+      <span className="plain-foot">
+        {f.domain && <span className="plain-domain">{f.domain}</span>}
+        <span>Saved {fmtDate(f.savedAt)}</span>
+      </span>
+    </span>
+  );
+}
 
 export function ReasonLine({ m, projects }: { m: Memory; projects: Project[] }) {
   const reason = reasonOf({ ...m, projectNames: m.projectIds.map((p) => projects.find((x) => x.id === p)?.name ?? '').filter(Boolean) });
@@ -48,13 +109,8 @@ export function ReasonLine({ m, projects }: { m: Memory; projects: Project[] }) 
 
 export function Thumb({ m }: { m: Memory }) {
   if (m.thumb) return <img className="thumb" src={m.thumb} alt="" loading="lazy" />;
-  if (m.sceneId && m.sceneId !== 'none') return <Scene id={m.sceneId} />;
-  return (
-    <span className="thumb thumb-gone">
-      <Icon name={m.private ? 'lock' : m.sourceNow === 'unsupported' ? 'link' : 'offline'} />
-      <span className="stamp stamp-warn">{m.private ? 'Private' : STATE_COPY[m.sourceNow].stamp}</span>
-    </span>
-  );
+  if (hasPicture(m)) return <Scene id={m.sceneId!} />;
+  return <PlainCard m={m} />;
 }
 
 export function MemoryCard({ m, categories, projects, view }: { m: Memory; categories: Category[]; projects: Project[]; view: 'grid' | 'list' }) {
@@ -107,6 +163,7 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
           <span>{fmtDate(m.createdAt)}</span>
           <span>{PLATFORM_LABEL[m.source.platform]}</span>
           {m.sample && <span className="stamp">Sample</span>}
+          {m.triage === 'archived' && <span className="stamp">Archived</span>}
           {!m.private && m.sourceNow !== 'available' && m.sourceNow !== 'user_provided' && m.sourceNow !== 'unsupported' && <span className="stamp stamp-warn">{STATE_COPY[m.sourceNow].stamp}</span>}
         </p>
         {!m.private && (

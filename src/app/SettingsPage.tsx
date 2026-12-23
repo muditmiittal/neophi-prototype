@@ -4,6 +4,7 @@ import { checkGeminiServer, GEMINI_SERVER, type ServerHealth } from '../ai/provi
 import { Icon } from '../components/Icon';
 import { download, toCsv, toMarkdown } from '../lib/exporting';
 import { parseRule, previewRule, readInstagramExport, type ParsedRule } from '../lib/extras';
+import { bookmarksImportMessage, readBookmarksHtml, splitNew } from '../lib/imports';
 import { addRule, capture, deleteAll, deleteRule, FEATURES, seedSamples, setFeature, updateSettings, useStore } from '../store/store';
 import { DeviceReminderSettings } from './DeviceReminders';
 import { Bridges, DmReplay } from './Extras';
@@ -156,10 +157,29 @@ export function SettingsPage() {
         const r = capture({ url: f.url, note: '', noteLanguage: settings.noteLanguage, chosenIntent: null, isPrivate: false, channel: 'import', createdAt: f.savedAt });
         if (!r.duplicate) added++;
       }
-      setImportMsg(`Imported ${added} links; ${Math.min(found.length, 500) - added} of the processed links were already in your library.${found.length > 500 ? ` ${found.length - 500} links were not processed because this import handles up to 500 at a time.` : ''} They are links only: add a note or upload a copy to give them a reason and a picture.`);
+      setImportMsg(`Imported ${added} links into your Inbox; ${Math.min(found.length, 500) - added} of the processed links were already in your library.${found.length > 500 ? ` ${found.length - 500} links were not processed because this import handles up to 500 at a time.` : ''} They are links only: add a note or upload a copy to give them a reason and a picture.`);
     } catch {
       setImportMsg('That file could not be read as JSON. Choose saved_posts.json from the JSON version of your Instagram data download.');
     }
+  };
+
+  const onBookmarks = async (file: File | undefined) => {
+    if (!file) return;
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      return setImportMsg('That file could not be read. Choose the HTML file your browser made when you exported bookmarks.');
+    }
+    const parsed = readBookmarksHtml(text);
+    const { fresh, already } = splitNew(parsed.links, state.memories);
+    const batch = fresh.slice(0, 500);
+    let added = 0;
+    for (const link of batch) {
+      const r = capture({ url: link.url, sharedTitle: link.title, note: '', noteLanguage: settings.noteLanguage, chosenIntent: null, isPrivate: false, channel: 'import', createdAt: link.savedAt });
+      if (!r.duplicate) added++;
+    }
+    setImportMsg(bookmarksImportMessage({ parsed, added, already: already.length + (batch.length - added), overLimit: fresh.length - batch.length }));
   };
 
   return (
@@ -228,6 +248,10 @@ export function SettingsPage() {
             <input type="file" accept="application/json,.json" className="sr-only" onChange={(e) => void onImport(e.target.files?.[0])} />
             <Icon name="upload" /> Import Instagram's saved_posts.json
           </label>
+          <label className="btn btn-small btn-quiet">
+            <input type="file" accept="text/html,.html,.htm" className="sr-only" onChange={(e) => void onBookmarks(e.target.files?.[0])} />
+            <Icon name="upload" /> Import browser bookmarks (.html)
+          </label>
           <button
             type="button"
             className="btn btn-small btn-quiet"
@@ -240,8 +264,9 @@ export function SettingsPage() {
           </button>
         </div>
         <p className="hint" role="status">
-          {importMsg || 'From Instagram: Accounts Centre, Your information and permissions, Download your information, format JSON. Links only are imported; no media, and nothing is sent anywhere. Tested on a hand-made file, not yet on a real export.'}
+          {importMsg || 'From Instagram: Accounts Centre, Your information and permissions, Download your information, format JSON. From a browser: export your bookmarks as an HTML file. Links only are imported, into your Inbox; no media, and nothing is sent anywhere. Both readers were tested on hand-made files, not yet on real exports.'}
         </p>
+        <p className="hint">Reddit and TikTok data files are not read yet: their file formats have not been confirmed.</p>
         <DmReplay />
       </section>
 
