@@ -40,6 +40,7 @@ describe('share-in worst-case fixes (Step 4)', () => {
     await expect(fetcher('https://example.org/files/Annual_Report-2026.pdf')).resolves.toEqual({
       title: 'Annual Report 2026 (PDF)',
       description: 'PDF file — no web preview available; link kept safely.',
+      fromAddress: true,
     });
   });
 

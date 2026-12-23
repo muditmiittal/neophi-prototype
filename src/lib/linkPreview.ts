@@ -7,6 +7,8 @@ export interface LinkPreview {
   title?: string;
   description?: string;
   imageUrl?: string;
+  /** The page itself was not read: the title only comes from the file name in the link. */
+  fromAddress?: boolean;
 }
 
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -64,7 +66,7 @@ export function pdfTitleFromUrl(raw: string): string | undefined {
     const decoded = decodeURIComponent(last).replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim();
     return decoded ? `${decoded} (PDF)` : 'PDF document';
   } catch {
-    return last.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim() || 'PDF document';
+    return `${last.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim()} (PDF)`;
   }
 }
 
@@ -139,6 +141,12 @@ async function readBody(response: Response, accept: RegExp): Promise<string> {
   }
 }
 
+const pdfPreview = (url: string): LinkPreview => ({
+  title: pdfTitleFromUrl(url) ?? 'PDF document',
+  description: 'PDF file — no web preview available; link kept safely.',
+  fromAddress: true,
+});
+
 async function fetchPreview(url: string, transport: Transport, timeout: number): Promise<LinkPreview | null> {
   const platform = detectPlatform(url);
   if (!previewUrl(url, url) || platform === 'whatsapp') return null;
@@ -158,13 +166,11 @@ async function fetchPreview(url: string, transport: Transport, timeout: number):
       const ct = response.headers.get('content-type') ?? '';
       if (/application\/pdf/i.test(ct)) {
         await response.body?.cancel();
-        return { preview: { title: pdfTitleFromUrl(url) ?? 'PDF document', description: 'PDF file — no web preview available; link kept safely.' }, endpoint: undefined };
+        return { preview: pdfPreview(url), endpoint: undefined };
       }
       return readOpenGraph(await readBody(response, /(?:html|xhtml)/i), url);
     } catch {
-      const pdfTitle = pdfTitleFromUrl(url);
-      if (pdfTitle) return { preview: { title: pdfTitle, description: 'PDF file — no web preview available; link kept safely.' }, endpoint: undefined };
-      return { preview: {}, endpoint: undefined };
+      return { preview: pdfTitleFromUrl(url) ? pdfPreview(url) : {}, endpoint: undefined };
     }
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -175,6 +181,7 @@ async function fetchPreview(url: string, transport: Transport, timeout: number):
       title: pagePreview.title ?? embedded.title,
       description: pagePreview.description ?? embedded.description,
       imageUrl: pagePreview.imageUrl ?? embedded.imageUrl,
+      ...(pagePreview.fromAddress ? { fromAddress: true } : {}),
     };
     return Object.values(preview).some(Boolean) ? preview : null;
   }
