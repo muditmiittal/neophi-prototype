@@ -7,6 +7,7 @@
 - The Android native app receives shared URLs and text through ACTION_SEND. The installed Android web app also has a web share target. iOS has an App Group-backed Share extension, which queues the link when the share is accepted and transfers it to the library when the app opens or returns to the foreground. Clipboard capture works on demand. Shares do not become notes.
 - The preview fetcher reads Open Graph and JSON oEmbed, coalesces requests, times out, and caches metadata with a shorter retry window after failure. Native builds can use fixed HTTPS oEmbed providers even when the endpoint does not allow browser cross-origin reads. Direct Open Graph still depends on the source's CORS policy. A plain card appears when a preview is unavailable, when its image cannot load, or when a remote image needs a connection. The cache stores metadata and image URLs, while screenshot files stay local. Instagram and Facebook saves keep the link, user notes and any user screenshot. Official embeds load from the detail screen on request.
 - Indexed local search covers titles, original and later notes, tags and URLs. Platform filters work without a query. Settings exports all save fields as JSON or CSV. JSON also includes the complete library state. CSV includes an exact serialized record alongside the spreadsheet columns.
+- Settings restores a JSON export. The file is checked field by field and only ever adds: a save already in the library stays, and notes found only in the file are added under it. Words from a private save make the save that receives them private. Settings, the waitlist email and expired key frames are not restored. A save deleted after the export comes back.
 - The displayed name comes from `app.config.json`. The neutral palette and shared theme tokens are in `src/styles/theme.css`. Native builds generate their display names from the same app config.
 
 ## Stubbed or limited
@@ -27,7 +28,7 @@ For iOS, run `npm run mobile:sync` on macOS and open `ios/App/App.xcodeproj` in 
 
 ## Verified in this workspace
 
-TypeScript, ESLint, 149 tests and the production web build passed. Chromium covered the 390, 768 and 1440 px layouts, online and offline sharing, clipboard paste, working preview and fallback behavior, indexed search, bookmarks import, both exports and the Pro placeholder. The Android debug build and lint passed, and the APK contains the share-target intent and offline web bundle. The iOS project parsed successfully with its extension embedded, and Capacitor synchronized its assets. Xcode compilation, device signing and physical share-sheet checks remain open.
+TypeScript, ESLint, 160 tests and the production web build passed. Chromium covered the 390, 768 and 1440 px layouts, online and offline sharing, clipboard paste, working preview and fallback behavior, indexed search, bookmarks import, both exports and the Pro placeholder. The Android debug build and lint passed, and the APK contains the share-target intent and offline web bundle. The iOS project parsed successfully with its extension embedded, and Capacitor synchronized its assets. Xcode compilation, device signing and physical share-sheet checks remain open.
 
 ## Next
 

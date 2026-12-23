@@ -13,6 +13,7 @@ import { IndexedDbSaveRepository, LibraryConflict, type LibrarySnapshot, type Sa
 import { linkTitle } from './migrations';
 import { getLinkPreview, PREVIEW_MAX_AGE, PREVIEW_RETRY_AFTER } from '../lib/linkPreview';
 import { chipLabel } from '../lib/reason';
+import { mergeLibrary, type LibraryFile, type MergeResult } from '../lib/restore';
 import type { AppState, Category, IntentChip, LedgerEntry, Memory, Platform, Project, Rule, Settings } from './types';
 
 export const FEATURES: { id: string; label: string; hint: string }[] = [
@@ -132,11 +133,11 @@ export function batchLocal<T>(work: () => T): T {
   }
 }
 
-function set(next: AppState | ((s: AppState) => AppState)) {
+function set(next: AppState | ((s: AppState) => AppState), keepDates = false) {
   const previous = state;
   const snapshot = typeof next === 'function' ? next(state) : next;
   if (previous === snapshot) return;
-  if (snapshot.memories !== previous.memories) {
+  if (!keepDates && snapshot.memories !== previous.memories) {
     const before = new Map(previous.memories.map((memory) => [memory.id, memory]));
     const at = new Date().toISOString();
     snapshot.memories = snapshot.memories.map((memory) =>
@@ -476,6 +477,15 @@ export function undoLedger(memoryId: string, entryId: string) {
   });
 }
 export const restoreSuggestions = (id: string) => patchMemory(id, (m) => ({ ...m, suggestionsRemoved: false, ledger: [...m.ledger, entry('you', 'You brought the AI suggestions back.')] }));
+
+/** Adds a checked export to the library. Restored saves keep their own dates. */
+export function restoreLibrary(file: LibraryFile): MergeResult {
+  const merged = mergeLibrary(state, file, { at: new Date().toISOString(), newId: () => newId('l') });
+  // An analysis still running would otherwise write its result onto a save that has just become private.
+  for (const memory of merged.state.memories) if (memory.private) activeAnalyses.delete(memory.id);
+  set(sweep(merged.state), true);
+  return merged;
+}
 
 export function setPrivate(id: string, isPrivate: boolean) {
   if (isPrivate) activeAnalyses.delete(id);

@@ -7,7 +7,8 @@ import { effectivePlan, hasFeature, localEntitlements } from '../lib/entitlement
 import { download, toCsv, toJson, toMarkdown } from '../lib/exporting';
 import { parseRule, previewRule, readInstagramExport, type ParsedRule } from '../lib/extras';
 import { bookmarksImportMessage, readBookmarksHtml, splitNew } from '../lib/imports';
-import { addRule, batchLocal, capture, deleteAll, flushLocal, getState, deleteRule, FEATURES, seedSamples, setFeature, updateSettings, useStore } from '../store/store';
+import { readLibraryFile, restoreMessage } from '../lib/restore';
+import { addRule, batchLocal, capture, deleteAll, flushLocal, getState, deleteRule, FEATURES, restoreLibrary, seedSamples, setFeature, updateSettings, useStore } from '../store/store';
 import { DeviceReminderSettings } from './DeviceReminders';
 import { Bridges, DmReplay } from './Extras';
 import { ConfirmButton, useToast } from './ui';
@@ -140,6 +141,7 @@ export function SettingsPage() {
   const entitlement = localEntitlements.current();
   const [waitlist, setWaitlist] = useState<string[]>([]);
   const [importMsg, setImportMsg] = useState('');
+  const [restoreMsg, setRestoreMsg] = useState('');
   useEffect(() => {
     try {
       setWaitlist(JSON.parse(localStorage.getItem('neophi.waitlist') ?? '[]'));
@@ -193,6 +195,21 @@ export function SettingsPage() {
     const saved = !added || await flushLocal();
     const message = bookmarksImportMessage({ parsed, added, already: already.length + (batch.length - added), overLimit: fresh.length - batch.length });
     setImportMsg(saved ? message : `${message} Device storage is unavailable. Export this session to keep a copy.`);
+  };
+
+  const onRestore = async (file: File | undefined) => {
+    if (!file) return;
+    let raw: string;
+    try {
+      raw = await file.text();
+    } catch {
+      return setRestoreMsg('That file could not be opened. Nothing was changed.');
+    }
+    const result = readLibraryFile(raw);
+    if (!result.ok) return setRestoreMsg(restoreMessage(result));
+    const merged = restoreLibrary(result.file);
+    const saved = await flushLocal();
+    setRestoreMsg(`${restoreMessage(result, merged)}${saved ? '' : ' Device storage is unavailable, so this will be lost when the app closes. Keep the file.'}`);
   };
 
   return (
@@ -261,6 +278,29 @@ export function SettingsPage() {
           </button>
         </div>
       </section>}
+
+      <section className="set-sec" aria-labelledby="set-restore">
+        <h2 id="set-restore">Restore an export</h2>
+        <p>Moving to a new phone, or starting again after a reset? Choose the JSON file you exported.</p>
+        <div className="set-row">
+          <label className="btn btn-small btn-quiet">
+            <input
+              type="file"
+              accept="application/json,.json"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                void onRestore(file);
+                e.target.value = '';
+              }}
+            />
+            <Icon name="upload" /> Restore from JSON
+          </label>
+        </div>
+        <p className="hint" role="status">
+          {restoreMsg || 'It only adds. Saves already here stay as they are, and notes found only in the file are added under them. A save you deleted after exporting comes back. Settings are not changed.'}
+        </p>
+      </section>
 
       <section className="set-sec" aria-labelledby="set-suggest">
         <h2 id="set-suggest">AI suggestions</h2>
