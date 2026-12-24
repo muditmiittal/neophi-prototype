@@ -10,6 +10,8 @@ import { snoozeUntil } from '../lib/resurface';
 import { detectPlatform, isMeta, isWebLink, normaliseUrl, urlIdentity } from '../lib/urls';
 import { applyTriage, undoTriage, type TriageAction, type TriageUndo } from '../lib/inbox';
 import { IndexedDbSaveRepository, LibraryConflict, type LibrarySnapshot, type SaveRepository } from './repository';
+import { mergeConcurrentStates } from './concurrency';
+import { clearJournals, explainStorageError, readJournals, recoverWalMemories, WAL_KEY, writeWal, type SaveStatusInfo } from './durability';
 import { linkTitle } from './migrations';
 import { getLinkPreview, PREVIEW_MAX_AGE, PREVIEW_RETRY_AFTER } from '../lib/linkPreview';
 import { chipLabel } from '../lib/reason';
@@ -57,64 +59,236 @@ function sweep(state: AppState): AppState {
 export let storageFailed = false;
 export let storageConflict = false;
 export let storageReady = false;
+export let storageReason: string | null = null;
 let state = empty();
 let repository: SaveRepository | undefined;
 let committed: LibrarySnapshot | undefined;
 let boot: Promise<void> | undefined;
 let pending: Promise<boolean> = Promise.resolve(false);
 let batchDepth = 0;
+let inFlightCount = 0;
+const saveStatuses = new Map<string, SaveStatusInfo>();
 const listeners = new Set<() => void>();
+let channel: BroadcastChannel | undefined;
+let unloadBound = false;
+const journalKey = `${WAL_KEY}.${newId('tab')}`;
 
 const emit = () => listeners.forEach((listener) => listener());
 
+function safeLocalStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+export function getSaveStatus(id: string): SaveStatusInfo {
+  const info = saveStatuses.get(id);
+  if (info) return info;
+  // Every unsaved change has an entry above, unless the library never opened and nothing could be written.
+  if (storageFailed && !committed) return { state: 'needs_help', reason: storageReason ?? undefined };
+  return { state: 'saved' };
+}
+
+export function getDurabilitySummary(): { saved: number; waiting: number; needsHelp: number } {
+  let saved = 0;
+  let waiting = 0;
+  let needsHelp = 0;
+  for (const m of state.memories) {
+    const s = getSaveStatus(m.id).state;
+    if (s === 'waiting') waiting++;
+    else if (s === 'needs_help') needsHelp++;
+    else saved++;
+  }
+  return { saved, waiting, needsHelp };
+}
+
+export function hasUnsavedChanges(): boolean {
+  if (inFlightCount > 0 || saveStatuses.size > 0) return true;
+  return storageFailed && (Boolean(committed) || state.memories.length > 0);
+}
+
+function dirtyMemories(previous: AppState | undefined, next: AppState): Memory[] {
+  const prevById = new Map((previous?.memories ?? []).map((m) => [m.id, m]));
+  return next.memories.filter((m) => prevById.get(m.id) !== m);
+}
+
+/** Records the state of every save that is not on disk yet. A save without an entry is saved. */
+function markUnsaved(memories: Memory[], info: SaveStatusInfo): void {
+  saveStatuses.clear();
+  for (const { id } of memories) saveStatuses.set(id, info);
+}
+
+const sameLibrary = (a: AppState, b: AppState) => (Object.keys({ ...a, ...b }) as (keyof AppState)[]).every((key) => a[key] === b[key]);
+
+function bindWindowHooks(): void {
+  if (typeof window === 'undefined' || unloadBound) return;
+  unloadBound = true;
+  window.addEventListener('beforeunload', (event) => {
+    if (!hasUnsavedChanges()) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  if (typeof BroadcastChannel !== 'undefined' && !channel) {
+    try {
+      channel = new BroadcastChannel('neophi-library');
+      channel.addEventListener('message', (event) => {
+        if (event.data?.type === 'library-updated') void syncFromStorage();
+      });
+    } catch {
+      /* Conflict merge still protects concurrent tabs if BroadcastChannel is unavailable. */
+    }
+  }
+}
+
+async function syncFromStorage(): Promise<void> {
+  if (!repository || !committed || inFlightCount > 0) return;
+  try {
+    const latest = await repository.load(empty());
+    // A write that started meanwhile finds the new revision itself and merges.
+    if (inFlightCount > 0 || latest.revision <= committed.revision) return;
+    const merged = hasUnsavedChanges()
+      ? mergeConcurrentStates(committed.state, state, latest.state)
+      : latest.state;
+    const unsaved = hasUnsavedChanges();
+    committed = latest;
+    state = merged;
+    if (unsaved) persist();
+    emit();
+  } catch {
+    /* Next write retries sync automatically. */
+  }
+}
+
+/** Opens the library. Anything saved in this tab while it could not be opened is merged in, not replaced. */
+async function openLibrary(): Promise<boolean> {
+  const session = storageFailed ? state : undefined;
+  const storage = safeLocalStorage();
+  try {
+    if (!repository) {
+      if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable');
+      repository = new IndexedDbSaveRepository(indexedDB, storage);
+    }
+    const loaded = await repository.load(empty());
+    const journals = readJournals(storage);
+    const library = session ? mergeConcurrentStates(empty(), session, loaded.state) : loaded.state;
+    const { memories } = recoverWalMemories(library.memories, journals.flatMap((journal) => journal.memories));
+    committed = loaded;
+    pending = Promise.resolve(true);
+    state = sweep({
+      ...library,
+      memories: session ? memories : memories.map((memory) => (memory.status === 'analysing' ? { ...memory, status: 'error' as const } : memory)),
+    });
+    if (sameLibrary(state, { ...loaded.state, memories: state.memories }) &&
+        state.memories.length === loaded.state.memories.length &&
+        state.memories.every((memory, i) => memory === loaded.state.memories[i])) clearJournals(storage, journals);
+    else if (persist()) clearJournals(storage, journals.filter(({ key }) => key !== journalKey));
+    return true;
+  } catch (error) {
+    storageFailed = true;
+    storageReason = explainStorageError(error);
+    return false;
+  }
+}
+
 export function startStorage(): Promise<void> {
   boot ??= (async () => {
-    try {
-      if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable');
-      let legacy: Storage | undefined;
-      try { legacy = localStorage; } catch { /* The migration source can be unavailable independently. */ }
-      repository = new IndexedDbSaveRepository(indexedDB, legacy);
-      committed = await repository.load(state);
-      pending = Promise.resolve(true);
-      const recovered = committed.state.memories.map((memory) =>
-        memory.status === 'analysing' ? { ...memory, status: 'error' as const } : memory,
-      );
-      state = sweep({ ...committed.state, memories: recovered });
-      if (state.memories.some((memory, i) => memory !== committed?.state.memories[i])) persist();
-    } catch {
-      storageFailed = true;
-    } finally {
-      storageReady = true;
-      state = { ...state };
-      emit();
-    }
+    bindWindowHooks();
+    await openLibrary();
+    storageReady = true;
+    state = { ...state };
+    emit();
   })();
   return boot;
 }
 
-function persist(): void {
-  const snapshot = state;
+/** Queues a write. Returns true when everything unsaved is also in this tab's journal. */
+function persist(): boolean {
+  const unsaved = dirtyMemories(committed?.state, state);
+  markUnsaved(unsaved, { state: 'waiting' });
+  const journalled = writeWal(safeLocalStorage(), unsaved, journalKey);
+  inFlightCount++;
   pending = pending.then(async () => {
     try {
-      if (!repository || !committed || storageConflict) return false;
-      committed = await repository.commit(committed, snapshot);
-      if (storageFailed) {
-        storageFailed = false;
-        state = { ...state };
-        emit();
+      if (!repository || !committed) throw new Error('Device storage is unavailable');
+      // Write the library as it is now, not as it was when this write was queued: an earlier write may have
+      // merged in saves from another tab since, and an older copy would delete them again.
+      const snapshot = state;
+      if (!sameLibrary(snapshot, committed.state)) {
+        let base = committed;
+        let candidate = snapshot;
+        for (let attempt = 0; ; attempt++) {
+          try {
+            committed = await repository.commit(base, candidate);
+            break;
+          } catch (error) {
+            if (!(error instanceof LibraryConflict) || attempt >= 5) throw error;
+            const latest = await repository.load(empty());
+            candidate = mergeConcurrentStates(base.state, candidate, latest.state);
+            base = latest;
+          }
+        }
+        if (state === snapshot) state = committed.state;
+        else if (candidate !== snapshot) state = mergeConcurrentStates(snapshot, state, committed.state);
+        channel?.postMessage({ type: 'library-updated', revision: committed.revision });
       }
+      const stillUnsaved = dirtyMemories(committed.state, state);
+      markUnsaved(stillUnsaved, { state: 'waiting' });
+      writeWal(safeLocalStorage(), stillUnsaved, journalKey);
+      storageFailed = false;
+      storageConflict = false;
+      storageReason = null;
       return true;
     } catch (error) {
       storageFailed = true;
       storageConflict = error instanceof LibraryConflict;
+      storageReason = storageConflict
+        ? 'Your library changed in another tab. Export a backup or retry to merge safely.'
+        : explainStorageError(error);
+      markUnsaved(dirtyMemories(committed?.state, state), { state: 'needs_help', reason: storageReason });
+      return false;
+    } finally {
+      inFlightCount--;
       state = { ...state };
       emit();
-      return false;
     }
   });
+  return journalled;
+}
+
+/** After every change: write it, or while the library cannot be opened at least journal it. */
+function keep(): void {
+  if (repository && committed) persist();
+  else if (storageFailed) writeWal(safeLocalStorage(), state.memories, journalKey);
+}
+
+export async function retryPendingSave(): Promise<boolean> {
+  if (!committed && !(await openLibrary())) {
+    state = { ...state };
+    emit();
+    return false;
+  }
+  persist();
+  return flushLocal();
 }
 
 export const flushLocal = () => pending;
+
+/** Test helper for simulating multi-tab conflicts, quota failures, and mid-save recovery. Without `initial`, the library failed to open. */
+export function __configureStoreForTest(nextRepo: SaveRepository, initial: LibrarySnapshot | undefined, initialState?: AppState): void {
+  repository = nextRepo;
+  committed = initial;
+  state = initialState ?? initial?.state ?? empty();
+  pending = Promise.resolve(true);
+  storageFailed = !initial;
+  storageConflict = false;
+  storageReason = null;
+  storageReady = true;
+  inFlightCount = 0;
+  saveStatuses.clear();
+  emit();
+}
 
 export function batchLocal<T>(work: () => T): T {
   const before = state;
@@ -127,7 +301,7 @@ export function batchLocal<T>(work: () => T): T {
   } finally {
     batchDepth--;
     if (!batchDepth && state !== before) {
-      if (repository && committed) persist();
+      keep();
       emit();
     }
   }
@@ -146,7 +320,7 @@ function set(next: AppState | ((s: AppState) => AppState), keepDates = false) {
   }
   state = snapshot;
   if (batchDepth) return;
-  if (repository && committed) persist();
+  keep();
   emit();
 }
 
@@ -302,7 +476,7 @@ export function capture(input: CaptureInput): CaptureResult {
         mediaKind: input.upload?.mediaKind ?? m.mediaKind,
         durationSec: input.upload ? input.upload.durationSec : m.durationSec,
         sourceNow: input.upload ? 'user_provided' : m.sourceNow,
-        extraNotes: m.note && typed && typed !== m.note ? [...m.extraNotes, { text: typed, at: now }] : m.extraNotes,
+        extraNotes: m.note && typed && typed !== m.note && !m.extraNotes.some((n) => n.text === typed) ? [...m.extraNotes, { text: typed, at: now }] : m.extraNotes,
         ledger: [...m.ledger, entry('you', typed ? 'You saved this link again. Your new note was added; nothing was replaced.' : 'You saved this link again. It was already here, so no copy was made.')],
       }));
       return { id: existing.id, duplicate: true };
@@ -459,6 +633,7 @@ export const deleteAll = () => {
   } catch {
     /* nothing to clear */
   }
+  clearJournals(safeLocalStorage(), readJournals(safeLocalStorage()));
   set({ ...empty(), onboarded: false });
 };
 

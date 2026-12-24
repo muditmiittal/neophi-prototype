@@ -8,7 +8,7 @@ import { download, toCsv, toJson, toMarkdown } from '../lib/exporting';
 import { parseRule, previewRule, readInstagramExport, type ParsedRule } from '../lib/extras';
 import { bookmarksImportMessage, readBookmarksHtml, splitNew } from '../lib/imports';
 import { readLibraryFile, restoreMessage } from '../lib/restore';
-import { addRule, batchLocal, capture, deleteAll, flushLocal, getState, deleteRule, FEATURES, restoreLibrary, seedSamples, setFeature, updateSettings, useStore } from '../store/store';
+import { addRule, batchLocal, capture, deleteAll, flushLocal, getDurabilitySummary, getState, deleteRule, FEATURES, restoreLibrary, retryPendingSave, seedSamples, setFeature, updateSettings, useStore } from '../store/store';
 import { DeviceReminderSettings } from './DeviceReminders';
 import { Bridges, DmReplay } from './Extras';
 import { ConfirmButton, useToast } from './ui';
@@ -346,6 +346,17 @@ export function SettingsPage() {
         <ul className="stored">
           <li>
             <b className="tnum">{state.memories.length}</b> memories: the link, your note exactly as typed, your chosen reason, the analysis and the ledger.
+          </li>
+          <li>
+            {(() => {
+              const d = getDurabilitySummary();
+              return (
+                <>
+                  Save status: <b className="tnum">{d.saved}</b> saved on this device, <b className="tnum">{d.waiting}</b> waiting, <b className="tnum">{d.needsHelp}</b> {d.needsHelp === 1 ? 'needs your help' : 'need your help'}.
+                  {d.needsHelp > 0 && <> <button type="button" className="link-btn" onClick={() => void retryPendingSave()}>Retry save</button></>}
+                </>
+              );
+            })()}
           </li>
           <li>
             <b className="tnum">{state.categories.length}</b> categories, <b className="tnum">{state.projects.length}</b> projects, <b className="tnum">{state.rules.length}</b> rules.

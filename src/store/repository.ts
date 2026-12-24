@@ -77,7 +77,23 @@ export class IndexedDbSaveRepository implements SaveRepository {
     if (!metadata) return { state: defaults, revision: 0 };
     const { ids, revision, ...rest } = metadata;
     const byId = new Map(saves.map((save) => [save.id, save]));
-    return { state: { ...rest, memories: ids.map((id) => byId.get(id)!) }, revision };
+    const ordered: Memory[] = [];
+    const seen = new Set<string>();
+    for (const id of Array.isArray(ids) ? ids : []) {
+      const save = byId.get(id);
+      if (save && !seen.has(id)) {
+        ordered.push(save);
+        seen.add(id);
+      }
+    }
+    // Recover any save present in the object store whose id was dropped from metadata.ids.
+    for (const save of saves) {
+      if (save && typeof save.id === 'string' && !seen.has(save.id)) {
+        ordered.push(save);
+        seen.add(save.id);
+      }
+    }
+    return { state: { ...rest, memories: ordered }, revision };
   }
 
   async load(defaults: AppState): Promise<LibrarySnapshot> {
@@ -92,6 +108,13 @@ export class IndexedDbSaveRepository implements SaveRepository {
       } catch (error) {
         if (!(error instanceof LibraryConflict)) throw error;
         result = await this.read(defaults);
+      }
+    } else {
+      // Only remove the old localStorage copy once confirmed readable JSON (preserve corrupt copies for recovery).
+      try {
+        JSON.parse(legacy);
+      } catch {
+        return current;
       }
     }
     // Remove the old copy only after IndexedDB committed or another window migrated it.

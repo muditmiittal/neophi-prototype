@@ -28,7 +28,12 @@ export function readInstagramExport(json: unknown): ImportedSave[] {
     const title = typeof o.title === 'string' && o.title ? o.title : author;
     const href = typeof o.href === 'string' ? o.href : typeof o.link === 'string' ? o.link : undefined;
     if (href && /^https?:\/\/(www\.)?instagram\.com\/(p|reel|reels|tv)\//.test(href) && !out.has(href)) {
-      const ts = typeof o.timestamp === 'number' && o.timestamp > 0 ? new Date(o.timestamp * 1000).toISOString() : undefined;
+      const ms = typeof o.timestamp === 'number' && Number.isFinite(o.timestamp) && o.timestamp > 0
+        ? (o.timestamp > 1e11 ? o.timestamp : o.timestamp * 1000)
+        : NaN;
+      const ts = Number.isFinite(ms) && ms >= Date.UTC(1995, 0, 1) && ms <= Date.UTC(2100, 0, 1)
+        ? new Date(ms).toISOString()
+        : undefined;
       out.set(href, { url: href, savedAt: ts, author: title });
     }
     Object.values(o).forEach((v) => walk(v, title));
