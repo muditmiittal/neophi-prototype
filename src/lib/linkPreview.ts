@@ -7,6 +7,8 @@ export interface LinkPreview {
   title?: string;
   description?: string;
   imageUrl?: string;
+  /** The page itself was not read: the title only comes from the file name in the link. */
+  fromAddress?: boolean;
 }
 
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -43,6 +45,31 @@ function attributes(tag: string): Attributes {
   return values;
 }
 
+const GENERIC_TITLES = new Set([
+  'x', 'twitter', 'x (formerly twitter)', 'instagram', 'facebook', 'reddit',
+  'just a moment...', 'attention required! | cloudflare', 'access denied',
+  '403 forbidden', '404 not found', 'sign in', 'log in', 'login', 'robot check',
+]);
+
+function usableTitle(raw: string | undefined): string | undefined {
+  const t = clean(raw, 240);
+  if (!t) return undefined;
+  return GENERIC_TITLES.has(t.toLowerCase()) ? undefined : t;
+}
+
+export function pdfTitleFromUrl(raw: string): string | undefined {
+  const url = webUrl(raw);
+  if (!url || !/\.pdf$/i.test(url.pathname)) return undefined;
+  const last = url.pathname.split('/').filter(Boolean).pop();
+  if (!last) return undefined;
+  try {
+    const decoded = decodeURIComponent(last).replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim();
+    return decoded ? `${decoded} (PDF)` : 'PDF document';
+  } catch {
+    return `${last.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim()} (PDF)`;
+  }
+}
+
 export function readOpenGraph(html: string, url: string): { preview: LinkPreview; endpoint?: string } {
   const head = html.split(/<\/head\s*>|<body\b/i, 1)[0].replace(/<!--[\s\S]*?-->|<(script|style|noscript|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '');
   const metadata = new Map<string, string>();
@@ -58,11 +85,14 @@ export function readOpenGraph(html: string, url: string): { preview: LinkPreview
     }
   }
   const title = head.match(/<title\b[^>]*>([\s\S]*?)<\/title\s*>/i)?.[1];
+  const ogTitle = metadata.get('og:title') ?? metadata.get('twitter:title') ?? (title && decodeEntities(title));
+  const desc = metadata.get('og:description') ?? metadata.get('twitter:description') ?? metadata.get('description');
+  const img = metadata.get('og:image:secure_url') ?? metadata.get('og:image') ?? metadata.get('twitter:image') ?? metadata.get('twitter:image:src');
   return {
     preview: {
-      title: clean(metadata.get('og:title') ?? (title && decodeEntities(title)), 240),
-      description: clean(metadata.get('og:description') ?? metadata.get('description'), 600),
-      imageUrl: previewUrl(metadata.get('og:image:secure_url') ?? metadata.get('og:image'), url),
+      title: usableTitle(ogTitle),
+      description: clean(desc, 600),
+      imageUrl: previewUrl(img, url),
     },
     endpoint,
   };
@@ -71,9 +101,11 @@ export function readOpenGraph(html: string, url: string): { preview: LinkPreview
 export function readOEmbed(value: unknown, url: string): LinkPreview {
   if (!value || typeof value !== 'object') return {};
   const item = value as Record<string, unknown>;
+  const author = clean(item.author_name, 120);
+  const desc = clean(item.description, 600) ?? (author ? `By ${author}` : undefined);
   return {
-    title: clean(item.title, 240),
-    description: clean(item.description, 600),
+    title: usableTitle(typeof item.title === 'string' ? item.title : undefined),
+    description: desc,
     imageUrl: previewUrl(item.thumbnail_url ?? (item.type === 'photo' ? item.url : undefined), url),
   };
 }
@@ -109,6 +141,12 @@ async function readBody(response: Response, accept: RegExp): Promise<string> {
   }
 }
 
+const pdfPreview = (url: string): LinkPreview => ({
+  title: pdfTitleFromUrl(url) ?? 'PDF document',
+  description: 'PDF file — no web preview available; link kept safely.',
+  fromAddress: true,
+});
+
 async function fetchPreview(url: string, transport: Transport, timeout: number): Promise<LinkPreview | null> {
   const platform = detectPlatform(url);
   if (!previewUrl(url, url) || platform === 'whatsapp') return null;
@@ -125,9 +163,14 @@ async function fetchPreview(url: string, transport: Transport, timeout: number):
   const getPage = async () => {
     try {
       const response = await transport(url, init);
+      const ct = response.headers.get('content-type') ?? '';
+      if (/application\/pdf/i.test(ct)) {
+        await response.body?.cancel();
+        return { preview: pdfPreview(url), endpoint: undefined };
+      }
       return readOpenGraph(await readBody(response, /(?:html|xhtml)/i), url);
     } catch {
-      return { preview: {}, endpoint: undefined };
+      return { preview: pdfTitleFromUrl(url) ? pdfPreview(url) : {}, endpoint: undefined };
     }
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,6 +181,7 @@ async function fetchPreview(url: string, transport: Transport, timeout: number):
       title: pagePreview.title ?? embedded.title,
       description: pagePreview.description ?? embedded.description,
       imageUrl: pagePreview.imageUrl ?? embedded.imageUrl,
+      ...(pagePreview.fromAddress ? { fromAddress: true } : {}),
     };
     return Object.values(preview).some(Boolean) ? preview : null;
   }

@@ -11,8 +11,9 @@ import { detectPlatform, isMeta, isWebLink, normaliseUrl, urlIdentity } from '..
 import { applyTriage, undoTriage, type TriageAction, type TriageUndo } from '../lib/inbox';
 import { IndexedDbSaveRepository, LibraryConflict, type LibrarySnapshot, type SaveRepository } from './repository';
 import { linkTitle } from './migrations';
-import { getLinkPreview, PREVIEW_MAX_AGE, PREVIEW_RETRY_AFTER } from '../lib/linkPreview';
+import { getLinkPreview, PREVIEW_MAX_AGE, PREVIEW_RETRY_AFTER, type LinkPreview } from '../lib/linkPreview';
 import { chipLabel } from '../lib/reason';
+import { CUSTOM_TITLE, hasTypedTitle } from '../lib/customTitle';
 import { mergeLibrary, type LibraryFile, type MergeResult } from '../lib/restore';
 import type { AppState, Category, IntentChip, LedgerEntry, Memory, Platform, Project, Rule, Settings } from './types';
 
@@ -591,9 +592,25 @@ export const deleteRule = (id: string) => set((s) => ({ ...s, rules: s.rules.fil
 export const updateSettings = (patch: Partial<Settings>) => set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
 export const setFeature = (id: string, on: boolean) => set((s) => ({ ...s, settings: { ...s.settings, features: { ...s.settings.features, [id]: on } } }));
 
+export function setCustomTitle(id: string, title: string) {
+  const cleaned = title.trim().slice(0, 240);
+  if (!cleaned) return;
+  patchMemory(id, (m) => ({
+    ...m,
+    title: cleaned,
+    ledger: [...m.ledger, entry('you', CUSTOM_TITLE)],
+  }));
+}
+
 export function setTags(id: string, input: string) {
   const tags = [...new Set(input.split(',').map((tag) => tag.trim()).filter(Boolean))];
   patchMemory(id, (m) => ({ ...m, tags }));
+}
+
+/** A title the user typed always stays. A file name only replaces the title Neophi made up from the link. */
+function keepsTitle(memory: Memory, found: LinkPreview | null): boolean {
+  if (hasTypedTitle(memory)) return true;
+  return Boolean(found?.fromAddress) && memory.title !== titleFor({ url: memory.source.url } as CaptureInput, memory.source.platform);
 }
 
 /** Called after the local save has been committed and on detail open to retry an expired fallback. */
@@ -608,10 +625,10 @@ export async function refreshPreview(id: string) {
   const result = await getLinkPreview(url);
   patchMemory(id, (current) => current.private || current.source.url !== url || current.previewCheckedAt !== memory.previewCheckedAt ? current : {
     ...current,
-    title: result?.title ?? current.title,
+    title: keepsTitle(current, result) ? current.title : (result?.title ?? current.title),
     description: result?.description ?? current.description,
     imageUrl: result?.imageUrl ?? current.imageUrl,
-    sourceNow: result && current.sourceNow === 'unsupported' ? 'available' : current.sourceNow,
+    sourceNow: result && !result.fromAddress && current.sourceNow === 'unsupported' ? 'available' : current.sourceNow,
     previewCheckedAt: new Date().toISOString(),
   });
 }
