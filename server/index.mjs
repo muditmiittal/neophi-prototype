@@ -380,5 +380,5 @@ export const server = http.createServer(async (req, res) => {
 
 if (process.env.NEOPHI_NO_LISTEN !== '1') {
   if (RELAY_URL && RELAY_TOKEN) setInterval(() => void relayPull(), 5000);
-  server.listen(PORT, HOST, () => console.log(`Neophi on http://${HOST}:${PORT} (Gemini ${LIVE ? (USE_VERTEX ? 'on via Vertex AI' : 'on via key') : 'off'}; Instagram webhook ${VERIFY_TOKEN && APP_SECRET ? 'configured' : 'not configured'}; ${fs.existsSync(path.join(DIST, 'index.html')) ? 'serving dist/' : 'no dist/'})`));
+  server.listen(PORT, HOST, () => console.log(`Manikarnika on http://${HOST}:${PORT} (Gemini ${LIVE ? (USE_VERTEX ? 'on via Vertex AI' : 'on via key') : 'off'}; Instagram webhook ${VERIFY_TOKEN && APP_SECRET ? 'configured' : 'not configured'}; ${fs.existsSync(path.join(DIST, 'index.html')) ? 'serving dist/' : 'no dist/'})`));
 }

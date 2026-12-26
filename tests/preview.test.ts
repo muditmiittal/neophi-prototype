@@ -39,7 +39,7 @@ describe('the plain card', () => {
 });
 
 describe('item detail states', () => {
-  it('says the original is gone, without offering a copy Neophi does not have', () => {
+  it('says the original is gone, without offering a copy Manikarnika does not have', () => {
     const [n, ...rest] = detailNotices(memory({ sourceNow: 'deleted' }), true);
     expect(rest).toEqual([]);
     expect(n.kind).toBe('source_gone');
