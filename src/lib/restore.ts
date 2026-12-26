@@ -80,7 +80,7 @@ export function readMemory(v: unknown, now: Date): Memory | null {
   const thumbExpiresAt = date(m.thumbExpiresAt) ?? null;
   const thumb = text(m.thumb);
   // A key frame that reached its retention date stays gone.
-  const keepThumb = thumb && /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(thumb) && !(thumbExpiresAt && Date.parse(thumbExpiresAt) < now.getTime());
+  const keepThumb = thumb && /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(thumb) && !(thumbExpiresAt && Date.parse(thumbExpiresAt) <= now.getTime());
   const imageUrl = text(m.imageUrl);
 
   const memory: Memory = {

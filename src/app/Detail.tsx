@@ -18,6 +18,7 @@ import {
   setTags,
   analyseMemory,
   deleteMemory,
+  flushLocal,
   moveMemory,
   removePin,
   restoreSuggestions,
@@ -475,8 +476,10 @@ export function Detail() {
               confirm="Delete this memory for good?"
               onConfirm={() => {
                 deleteMemory(m.id);
-                toast('Deleted. It is gone from this browser.');
-                navigate('/app');
+                void flushLocal().then((saved) => {
+                  toast(saved ? 'Deleted. It is gone from this browser.' : 'Deletion is waiting. Retry device storage before closing.');
+                  navigate('/app');
+                });
               }}
             />
           </section>
