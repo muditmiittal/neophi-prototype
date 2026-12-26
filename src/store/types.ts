@@ -160,6 +160,8 @@ export interface AppState {
   version: 2;
   onboarded: boolean;
   memories: Memory[];
+  /** Local random ids only; suppresses recovery of a removed record from a stale tab. */
+  deletedMemoryIds?: string[];
   categories: Category[];
   projects: Project[];
   rules: Rule[];

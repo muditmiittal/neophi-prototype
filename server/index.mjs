@@ -147,29 +147,68 @@ function keepLinkAndNote(item) {
     : { id, mid, receivedAt, kind, note, noteMid, permalink: instagramPermalink(permalink), taken };
 }
 
-const saveInbox = () => {
+const INBOX_TTL_MS = 24 * 3_600_000;
+const inboxDeadline = (item) => Date.parse(item.receivedAt) + INBOX_TTL_MS;
+const unexpiredInbox = (items) => items.filter(item => inboxDeadline(item) > Date.now());
+let inboxTimer, purgePending = false;
+
+const saveInbox = (items = inbox) => {
+  const tmp = `${inboxFile}.tmp`;
   try {
-    pruneInbox();
+    const current = unexpiredInbox(items);
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    const pending = inbox.filter((item) => !item.taken);
-    const taken = inbox.filter((item) => item.taken).slice(-200);
-    const tmp = `${inboxFile}.tmp`;
+    const pending = current.filter((item) => !item.taken);
+    const taken = current.filter((item) => item.taken).slice(-200);
     fs.writeFileSync(tmp, JSON.stringify([...taken, ...pending]), { mode: 0o600 });
     fs.renameSync(tmp, inboxFile);
+    inbox = [...taken, ...pending];
+    purgePending = false;
+    scheduleInboxExpiry();
     return true;
-  } catch { return false; }
+  } catch {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* A later write retries cleanup. */ }
+    return false;
+  }
 };
+
+function scheduleInboxExpiry() {
+  clearTimeout(inboxTimer);
+  let next = Infinity;
+  for (const item of inbox) next = Math.min(next, inboxDeadline(item));
+  if (purgePending) next = Math.min(next, Date.now() + 1000);
+  if (Number.isFinite(next)) {
+    inboxTimer = setTimeout(pruneInbox, Math.max(1, next - Date.now()));
+    inboxTimer.unref();
+  }
+}
+
+function pruneInbox() {
+  const keep = unexpiredInbox(inbox);
+  if (keep.length !== inbox.length) {
+    inbox = keep; // an expired row must never be offered, even if the disk is temporarily unavailable
+    purgePending = true;
+  }
+  if (purgePending && saveInbox()) return;
+  scheduleInboxExpiry();
+}
+
+function acknowledgeInbox(ids) {
+  pruneInbox();
+  const wanted = new Set(Array.isArray(ids) ? ids : []);
+  let acknowledged = 0;
+  const cleaned = inbox.map(item => {
+    if (item.taken || !wanted.has(item.id)) return item;
+    acknowledged++;
+    return { ...item, taken: true, note: null, text: null, permalink: null };
+  });
+  // Do not claim receipt until the physical queue contains no words for these ids.
+  return acknowledged && !saveInbox(cleaned) ? null : acknowledged;
+}
+
 const lastBySender = new Map(); // senderId -> { itemId, at }
 const NOTE_WINDOW_MS = 10 * 60 * 1000;
 const READY_AFTER_MS = 20_000; // wait a little so a note typed right after the share can travel with it
 const stats = { webhookPosts: 0, captures: 0, repliesSent: 0, bad: 0 };
-if (inbox.length) saveInbox();
-
-/** Anything not collected within 24 hours is dropped, so the server never becomes a store of people's saves. */
-function pruneInbox() {
-  const cut = Date.now() - 24 * 3_600_000;
-  inbox = inbox.filter((i) => Date.parse(i.receivedAt) >= cut);
-}
 
 async function replyTo(senderId, text) {
   const res = await fetch(`${GRAPH}/me/messages`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${IG_TOKEN}` }, body: JSON.stringify({ recipient: { id: senderId }, message: { text } }), signal: AbortSignal.timeout(15_000) });
@@ -177,6 +216,7 @@ async function replyTo(senderId, text) {
 }
 
 function handleText(t) {
+  pruneInbox();
   const last = lastBySender.get(t.senderId);
   if (!last || Date.now() - last.at > NOTE_WINDOW_MS) return false;
   const item = inbox.find((i) => i.id === last.itemId);
@@ -207,6 +247,7 @@ function recordShape(c, item) {
 }
 
 async function handleCapture(c, body) {
+  pruneInbox();
   if (inbox.some((i) => i.mid === c.mid)) return;
   Object.assign(c, rawAttachment(body, c.mid));
   const item = keepLinkAndNote({ id: c.mid + ':' + (inbox.length + 1), mid: c.mid, receivedAt: new Date().toISOString(), kind: c.kind, note: c.note, noteMid: c.noteMid, permalink: c.mediaUrl, taken: false });
@@ -304,10 +345,8 @@ export const server = http.createServer(async (req, res) => {
       if (url.pathname === '/relay/inbox' && req.method === 'GET') return send(res, 200, { items: readyItems() });
       if (url.pathname === '/relay/ack' && req.method === 'POST') {
         const { ids } = JSON.parse((await readBody(req)).toString('utf8'));
-        let n = 0;
-        for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the laptop holds it now
-        pruneInbox(); saveInbox();
-        return send(res, 200, { acknowledged: n });
+        const acknowledged = acknowledgeInbox(ids);
+        return acknowledged === null ? send(res, 503, { error: 'queue storage unavailable' }) : send(res, 200, { acknowledged });
       }
       return send(res, 404, { error: 'not found' });
     }
@@ -343,11 +382,8 @@ export const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/inbox' && req.method === 'GET') return send(res, 200, { items: readyItems() }, origin);
     if (url.pathname === '/api/inbox/ack' && req.method === 'POST') {
       const { ids } = JSON.parse((await readBody(req)).toString('utf8'));
-      let n = 0;
-      for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the app now holds the save: the server keeps no words of it
-      pruneInbox();
-      saveInbox();
-      return send(res, 200, { acknowledged: n }, origin);
+      const acknowledged = acknowledgeInbox(ids);
+      return acknowledged === null ? send(res, 503, { error: 'queue storage unavailable' }, origin) : send(res, 200, { acknowledged }, origin);
     }
     if (url.pathname === '/webhooks/instagram' && req.method === 'GET') {
       const ok = VERIFY_TOKEN && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === VERIFY_TOKEN;
@@ -377,6 +413,12 @@ export const server = http.createServer(async (req, res) => {
     return send(res, 500, { error: e instanceof Error ? e.message : 'error' }, origin);
   }
 });
+
+server.on('listening', () => {
+  if (inbox.length) purgePending = true; // rewrite legacy rows with only current fields
+  pruneInbox();
+});
+server.on('close', () => clearTimeout(inboxTimer));
 
 if (process.env.NEOPHI_NO_LISTEN !== '1') {
   if (RELAY_URL && RELAY_TOKEN) setInterval(() => void relayPull(), 5000);

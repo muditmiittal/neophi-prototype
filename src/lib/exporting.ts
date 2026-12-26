@@ -29,7 +29,9 @@ const csvCell = (value: string) => {
 };
 
 export function toJson(state: AppState): string {
-  return JSON.stringify({ ...state, saves: state.memories.map(asSave) }, null, 2);
+  const portable = { ...state };
+  delete portable.deletedMemoryIds;
+  return JSON.stringify({ ...portable, saves: state.memories.map(asSave) }, null, 2);
 }
 
 export function toCsv(state: AppState): string {

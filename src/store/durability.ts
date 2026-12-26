@@ -90,6 +90,19 @@ export function readJournals(storage: StorageLike | undefined): Journal[] {
 
 export const readWal = (storage: StorageLike | undefined): Memory[] => readJournals(storage).flatMap((journal) => journal.memories);
 
+/** Removes only expired frames and deleted records from every readable journal; retains other pending saves. */
+export function scrubJournals(storage: StorageLike | undefined, clean: (memory: Memory) => Memory | undefined): void {
+  for (const { key, raw, memories } of readJournals(storage)) {
+    const remaining = memories.flatMap(memory => clean(memory) ?? []);
+    if (remaining.length === memories.length && remaining.every((memory, index) => memory === memories[index])) continue;
+    try {
+      if (storage?.getItem(key) !== raw) continue;
+      if (remaining.length === 0) storage.removeItem(key);
+      else storage.setItem(key, JSON.stringify({ ...JSON.parse(raw), memories: remaining }));
+    } catch { /* The same cleanup is attempted on foreground and before recovery. */ }
+  }
+}
+
 /** Removes journals that were taken over, unless their own tab has written to them since. */
 export function clearJournals(storage: StorageLike | undefined, journals: Journal[]): void {
   for (const { key, raw } of journals) {

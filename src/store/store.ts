@@ -11,7 +11,7 @@ import { detectPlatform, isMeta, isWebLink, normaliseUrl, urlIdentity } from '..
 import { applyTriage, undoTriage, type TriageAction, type TriageUndo } from '../lib/inbox';
 import { IndexedDbSaveRepository, LibraryConflict, type LibrarySnapshot, type SaveRepository } from './repository';
 import { mergeConcurrentStates } from './concurrency';
-import { clearJournals, explainStorageError, readJournals, recoverWalMemories, WAL_KEY, writeWal, type SaveStatusInfo } from './durability';
+import { clearJournals, explainStorageError, readJournals, recoverWalMemories, scrubJournals, WAL_KEY, writeWal, type SaveStatusInfo } from './durability';
 import { linkTitle } from './migrations';
 import { getLinkPreview, PREVIEW_MAX_AGE, PREVIEW_RETRY_AFTER } from '../lib/linkPreview';
 import { chipLabel } from '../lib/reason';
@@ -42,16 +42,20 @@ const empty = (): AppState => ({ version: 2, onboarded: false, memories: [], cat
 export const newId = (prefix: string) => `${prefix}-${Array.from(crypto.getRandomValues(new Uint32Array(4)), (part) => part.toString(16).padStart(8, '0')).join('')}`;
 const entry = (actor: LedgerEntry['actor'], what: string, at = new Date().toISOString(), undo?: LedgerEntry['undo']): LedgerEntry => ({ id: newId('l'), at, actor, what, undo });
 
+const frameExpiry = (m: Memory): number => m.thumb && m.thumbExpiresAt ? Date.parse(m.thumbExpiresAt) : Infinity;
+const withoutExpiredFrame = (m: Memory, now: number): Memory =>
+  frameExpiry(m) <= now ? { ...m, thumb: undefined } : m;
+
 function sweep(state: AppState): AppState {
-  // Retention: key frames past their date are removed for real.
   const now = Date.now();
+  const deleted = new Set(state.deletedMemoryIds ?? []);
   let changed = false;
-  const memories = state.memories.map((m) => {
-    if (m.thumb && m.thumbExpiresAt && new Date(m.thumbExpiresAt).getTime() < now) {
-      changed = true;
-      return { ...m, thumb: undefined, thumbExpiresAt: null, ledger: [...m.ledger, entry('neophi', 'Key frame removed: it reached the retention time you set.')] };
-    }
-    return m;
+  const memories = state.memories.flatMap(m => {
+    if (deleted.has(m.id)) { changed = true; return []; }
+    const clean = withoutExpiredFrame(m, now);
+    if (clean === m) return [m];
+    changed = true;
+    return [{ ...clean, ledger: [...m.ledger, entry('neophi', 'Key frame removed: it reached the retention time you set.')] }];
   });
   return changed ? { ...state, memories } : state;
 }
@@ -71,6 +75,7 @@ const saveStatuses = new Map<string, SaveStatusInfo>();
 const listeners = new Set<() => void>();
 let channel: BroadcastChannel | undefined;
 let unloadBound = false;
+let retentionTimer: ReturnType<typeof setTimeout> | undefined;
 const journalKey = `${WAL_KEY}.${newId('tab')}`;
 
 const emit = () => listeners.forEach((listener) => listener());
@@ -81,6 +86,35 @@ function safeLocalStorage(): Storage | undefined {
   } catch {
     return undefined;
   }
+}
+
+function scrubLocalCopies(deletedIds: string[] = state.deletedMemoryIds ?? []): void {
+  const deleted = new Set(deletedIds);
+  const now = Date.now();
+  scrubJournals(safeLocalStorage(), (m) => deleted.has(m.id) ? undefined : withoutExpiredFrame(m, now));
+}
+
+function scheduleRetention(): void {
+  if (typeof window === 'undefined') return;
+  clearTimeout(retentionTimer);
+  let at = Infinity;
+  for (const item of state.memories) {
+    const expiry = frameExpiry(item);
+    if (Number.isFinite(expiry)) at = Math.min(at, expiry);
+  }
+  for (const journal of readJournals(safeLocalStorage())) for (const item of journal.memories) {
+    const expiry = frameExpiry(item);
+    if (Number.isFinite(expiry)) at = Math.min(at, expiry);
+  }
+  // A refused storage write must not leave a zero-delay retry spinning.
+  if (Number.isFinite(at)) retentionTimer = setTimeout(runRetention, at <= Date.now() ? 1000 : Math.min(2_147_483_647, at - Date.now()));
+}
+
+function runRetention(): void {
+  scrubLocalCopies();
+  const cleaned = sweep(state);
+  if (cleaned !== state) set(cleaned, true);
+  else scheduleRetention();
 }
 
 export function getSaveStatus(id: string): SaveStatusInfo {
@@ -125,6 +159,8 @@ const sameLibrary = (a: AppState, b: AppState) => (Object.keys({ ...a, ...b }) a
 function bindWindowHooks(): void {
   if (typeof window === 'undefined' || unloadBound) return;
   unloadBound = true;
+  window.addEventListener('pageshow', runRetention);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runRetention(); });
   window.addEventListener('beforeunload', (event) => {
     if (!hasUnsavedChanges()) return;
     event.preventDefault();
@@ -153,8 +189,10 @@ async function syncFromStorage(): Promise<void> {
       : latest.state;
     const unsaved = hasUnsavedChanges();
     committed = latest;
-    state = merged;
-    if (unsaved) persist();
+    state = sweep(merged);
+    scrubLocalCopies();
+    if (unsaved || state !== merged) persist();
+    scheduleRetention();
     emit();
   } catch {
     /* Next write retries sync automatically. */
@@ -171,9 +209,11 @@ async function openLibrary(): Promise<boolean> {
       repository = new IndexedDbSaveRepository(indexedDB, storage);
     }
     const loaded = await repository.load(empty());
-    const journals = readJournals(storage);
     const library = session ? mergeConcurrentStates(empty(), session, loaded.state) : loaded.state;
-    const { memories } = recoverWalMemories(library.memories, journals.flatMap((journal) => journal.memories));
+    scrubLocalCopies(library.deletedMemoryIds);
+    const journals = readJournals(storage);
+    const deleted = new Set(library.deletedMemoryIds ?? []);
+    const { memories } = recoverWalMemories(library.memories, journals.flatMap((journal) => journal.memories.filter(m => !deleted.has(m.id))));
     committed = loaded;
     pending = Promise.resolve(true);
     state = sweep({
@@ -198,6 +238,7 @@ export function startStorage(): Promise<void> {
     await openLibrary();
     storageReady = true;
     state = { ...state };
+    scheduleRetention();
     emit();
   })();
   return boot;
@@ -205,6 +246,7 @@ export function startStorage(): Promise<void> {
 
 /** Queues a write. Returns true when everything unsaved is also in this tab's journal. */
 function persist(): boolean {
+  state = sweep(state);
   const unsaved = dirtyMemories(committed?.state, state);
   markUnsaved(unsaved, { state: 'waiting' });
   const journalled = writeWal(safeLocalStorage(), unsaved, journalKey);
@@ -214,6 +256,7 @@ function persist(): boolean {
       if (!repository || !committed) throw new Error('Device storage is unavailable');
       // Write the library as it is now, not as it was when this write was queued: an earlier write may have
       // merged in saves from another tab since, and an older copy would delete them again.
+      state = sweep(state);
       const snapshot = state;
       if (!sameLibrary(snapshot, committed.state)) {
         let base = committed;
@@ -225,17 +268,18 @@ function persist(): boolean {
           } catch (error) {
             if (!(error instanceof LibraryConflict) || attempt >= 5) throw error;
             const latest = await repository.load(empty());
-            candidate = mergeConcurrentStates(base.state, candidate, latest.state);
+            candidate = sweep(mergeConcurrentStates(base.state, candidate, latest.state));
             base = latest;
           }
         }
         if (state === snapshot) state = committed.state;
-        else if (candidate !== snapshot) state = mergeConcurrentStates(snapshot, state, committed.state);
+        else if (candidate !== snapshot) state = sweep(mergeConcurrentStates(snapshot, state, committed.state));
         channel?.postMessage({ type: 'library-updated', revision: committed.revision });
       }
       const stillUnsaved = dirtyMemories(committed.state, state);
       markUnsaved(stillUnsaved, { state: 'waiting' });
       writeWal(safeLocalStorage(), stillUnsaved, journalKey);
+      if (committed.state.deletedMemoryIds?.length) scrubLocalCopies(committed.state.deletedMemoryIds);
       storageFailed = false;
       storageConflict = false;
       storageReason = null;
@@ -261,6 +305,7 @@ function persist(): boolean {
 function keep(): void {
   if (repository && committed) persist();
   else if (storageFailed) writeWal(safeLocalStorage(), state.memories, journalKey);
+  scheduleRetention();
 }
 
 export async function retryPendingSave(): Promise<boolean> {
@@ -399,6 +444,8 @@ export function seedSamples(ids: string[] | 'all') {
   set((s) => {
     const want = SAMPLE_SAVES.filter((x) => (ids === 'all' || ids.includes(x.id)) && !s.memories.some((m) => m.id === x.id));
     const memories = [...s.memories, ...want.map((x) => fromSample(x, now))];
+    const chosen = new Set(want.map((x) => x.id));
+    const deletedMemoryIds = s.deletedMemoryIds?.filter((id) => !chosen.has(id));
     const usedCats = new Set(memories.map((m) => m.categoryId));
     const usedProjects = new Set(memories.flatMap((m) => m.projectIds));
     const categories: Category[] = [
@@ -406,7 +453,7 @@ export function seedSamples(ids: string[] | 'all') {
       ...SAMPLE_CATEGORIES.filter((c) => usedCats.has(c.id) && !s.categories.some((x) => x.id === c.id)).map((c) => ({ ...c, origin: 'auto' as const, accepted: false, pinned: false })),
     ];
     const projects: Project[] = [...s.projects, ...SAMPLE_PROJECTS.filter((p) => usedProjects.has(p.id) && !s.projects.some((x) => x.id === p.id)).map((p) => ({ ...p, sample: true }))];
-    return { ...s, onboarded: true, memories, categories, projects };
+    return { ...s, onboarded: true, memories, categories, projects, deletedMemoryIds };
   });
 }
 
@@ -626,15 +673,27 @@ function refreshWhy(categories: Category[], memories: Memory[], touched: string 
 
 // ---------- memory actions ----------
 
-export const deleteMemory = (id: string) => set((s) => ({ ...s, memories: s.memories.filter((m) => m.id !== id) }));
+export function deleteMemory(id: string): void {
+  activeAnalyses.delete(id);
+  const deletedMemoryIds = [...new Set([...(state.deletedMemoryIds ?? []), id])];
+  scrubLocalCopies(deletedMemoryIds);
+  set((s) => ({ ...s, deletedMemoryIds, memories: s.memories.filter((m) => m.id !== id) }));
+}
 export const deleteAll = () => {
   try {
     localStorage.removeItem('neophi.waitlist');
   } catch {
     /* nothing to clear */
   }
-  clearJournals(safeLocalStorage(), readJournals(safeLocalStorage()));
-  set({ ...empty(), onboarded: false });
+  const local = safeLocalStorage();
+  const journals = readJournals(local);
+  const deletedMemoryIds = [...new Set([
+    ...(state.deletedMemoryIds ?? []), ...state.memories.map(m => m.id),
+    ...journals.flatMap(journal => journal.memories.map(m => m.id)),
+  ])];
+  activeAnalyses.clear();
+  clearJournals(local, journals);
+  set({ ...empty(), onboarded: false, deletedMemoryIds });
 };
 
 export function moveMemory(id: string, categoryId: string | null) {
@@ -655,7 +714,11 @@ export const restoreSuggestions = (id: string) => patchMemory(id, (m) => ({ ...m
 
 /** Adds a checked export to the library. Restored saves keep their own dates. */
 export function restoreLibrary(file: LibraryFile): MergeResult {
-  const merged = mergeLibrary(state, file, { at: new Date().toISOString(), newId: () => newId('l') });
+  // The user deliberately restored these ids; retain their identity in the explicit backup path.
+  // Old journal records were scrubbed on deletion and are never an implicit restore.
+  const restoredIds = new Set(file.memories.map(m => m.id));
+  const deletedMemoryIds = state.deletedMemoryIds?.filter(id => !restoredIds.has(id));
+  const merged = mergeLibrary({ ...state, deletedMemoryIds }, file, { at: new Date().toISOString(), newId: () => newId('l') });
   // An analysis still running would otherwise write its result onto a save that has just become private.
   for (const memory of merged.state.memories) if (memory.private) activeAnalyses.delete(memory.id);
   set(sweep(merged.state), true);

@@ -111,10 +111,10 @@ function mergeTwoMemories(base: Memory | undefined, mine: Memory, theirs: Memory
 
 /**
  * Pure three-way merge used when two browser tabs commit against the same IndexedDB revision.
- * Keeps every new save from both sides, merges notes additively, and keeps a save if one side
- * edited it while the other deleted it.
+ * Keeps new saves from both sides and merges notes additively. An explicit deletion beats a stale edit.
  */
 export function mergeConcurrentStates(base: AppState, mine: AppState, theirs: AppState): AppState {
+  const deletions = new Set(mergeStrings(base.deletedMemoryIds, mine.deletedMemoryIds, theirs.deletedMemoryIds));
   const baseIds = new Set(base.memories.map((m) => m.id));
   const mineById = new Map(mine.memories.map((m) => [m.id, m]));
   const baseById = new Map(base.memories.map((m) => [m.id, m]));
@@ -125,13 +125,14 @@ export function mergeConcurrentStates(base: AppState, mine: AppState, theirs: Ap
   const linkOf = (m: Memory) => (settings.features.duplicates && m.source.url && !m.sample && !m.source.externalId ? urlIdentity(m.source.url) : undefined);
   const newHere = new Map<string, string>();
   for (const m of mine.memories) {
+    if (deletions.has(m.id)) continue;
     const link = !baseIds.has(m.id) && !theirsById.has(m.id) ? linkOf(m) : undefined;
     if (link && !newHere.has(link)) newHere.set(link, m.id);
   }
   const twinOf = new Map<string, Memory>();
   const fromTheirs: Memory[] = [];
   for (const t of theirs.memories) {
-    if (mineById.has(t.id)) continue;
+    if (deletions.has(t.id) || mineById.has(t.id)) continue;
     const before = baseById.get(t.id);
     if (before && same(before, t)) continue; // Deleted here, untouched there: honour the delete.
     const twin = before ? undefined : newHere.get(linkOf(t) ?? '');
@@ -140,6 +141,7 @@ export function mergeConcurrentStates(base: AppState, mine: AppState, theirs: Ap
   }
   const kept: Memory[] = [];
   for (const m of mine.memories) {
+    if (deletions.has(m.id)) continue;
     const before = baseById.get(m.id);
     const other = theirsById.get(m.id);
     const twin = twinOf.get(m.id);
@@ -154,6 +156,7 @@ export function mergeConcurrentStates(base: AppState, mine: AppState, theirs: Ap
     version: 2,
     onboarded: mine.onboarded || theirs.onboarded,
     memories: merged,
+    ...(deletions.size ? { deletedMemoryIds: [...deletions] } : {}),
     categories: mergeById(base.categories, mine.categories, theirs.categories),
     projects: mergeById(base.projects, mine.projects, theirs.projects),
     rules: mergeById(base.rules, mine.rules, theirs.rules),
