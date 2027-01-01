@@ -11,7 +11,8 @@ import { morphTo } from '../lib/morph';
 import { fmtDate, reasonOf } from '../lib/reason';
 import { PLATFORMS } from '../lib/platforms';
 import { hasPicture, plainCardFacts } from '../lib/preview';
-import { analyseMemory } from '../store/store';
+import { analyseMemory, getSaveStatus } from '../store/store';
+import { DURABILITY_LABEL } from '../store/durability';
 import { hasReelCover, ReelMedia } from './ReelMedia';
 import type { Category, Memory, Platform, Project } from '../store/types';
 
@@ -172,6 +173,13 @@ export function MemoryCard({ m, categories, projects, view }: { m: Memory; categ
           <span className="mcard-cat">{m.private ? 'Private' : (cat?.name ?? 'Not sure yet')}</span>
           <span>{fmtDate(m.createdAt)}</span>
           <span>{PLATFORM_LABEL[m.source.platform]}</span>
+          {(() => {
+            // A saved card stays as it was; its own page and Settings say "Saved on this device".
+            const durability = getSaveStatus(m.id);
+            if (durability.state === 'saved') return null;
+            const cls = durability.state === 'needs_help' ? 'stamp stamp-warn' : 'stamp';
+            return <span className={cls} title={durability.reason}>{DURABILITY_LABEL[durability.state]}</span>;
+          })()}
           {m.sample && <span className="stamp">Sample</span>}
           {m.triage === 'archived' && <span className="stamp">Archived</span>}
           {!m.private && m.sourceNow !== 'available' && m.sourceNow !== 'user_provided' && m.sourceNow !== 'unsupported' && <span className="stamp stamp-warn">{STATE_COPY[m.sourceNow].stamp}</span>}

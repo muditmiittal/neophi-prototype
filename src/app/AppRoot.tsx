@@ -8,7 +8,7 @@ import { ThemeToggle, Wordmark } from '../components/SiteLayout';
 import { hasFeature } from '../lib/entitlements';
 import { screenTitle, showsWelcome } from '../lib/firstRun';
 import { inboxQueue } from '../lib/inbox';
-import { startStorage, storageConflict, storageFailed, storageReady, useStore } from '../store/store';
+import { retryPendingSave, startStorage, storageConflict, storageFailed, storageReady, storageReason, useStore } from '../store/store';
 import { CommandPalette } from './CommandPalette';
 import { Detail } from './Detail';
 import { Inbox } from './Inbox';
@@ -117,9 +117,11 @@ export default function AppRoot() {
         )}
         {storageFailed && (
           <p className="app-banner app-banner-warn" role="alert">
-            <Icon name="question" /> {storageConflict
-              ? 'Your library changed in another window. Export this session from Settings before reloading to pick up those changes.'
-              : 'Device storage is unavailable. Export from Settings to keep a copy of changes made in this session.'}
+            <Icon name="question" /> <span>{storageReason ?? (storageConflict
+              ? 'Your library changed in another window. Export this session from Settings or retry to merge safely.'
+              : 'Device storage is unavailable. Export from Settings to keep a copy of changes made in this session.')}{' '}
+            <button type="button" className="link-btn" style={{ color: 'inherit', textDecoration: 'underline' }} onClick={() => void retryPendingSave()}>Retry save</button>{' '}
+            <Link to="/app/settings" style={{ color: 'inherit', textDecoration: 'underline' }}>Export backup</Link></span>
           </p>
         )}
 
