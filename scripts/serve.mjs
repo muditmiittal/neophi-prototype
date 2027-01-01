@@ -49,4 +49,4 @@ http
     if (url.pathname === '/app' || url.pathname.startsWith('/app/')) return send(res, 200, path.join(dist, 'app', 'index.html'));
     return send(res, 404, path.join(dist, '404.html'));
   })
-  .listen(port, () => console.log(`Neophi prototype: http://localhost:${port}`));
+  .listen(port, () => console.log(`Manikarnika prototype: http://localhost:${port}`));
