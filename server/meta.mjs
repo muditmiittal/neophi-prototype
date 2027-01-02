@@ -4,11 +4,11 @@
 import crypto from 'node:crypto';
 
 export function verifySignature(rawBody, header, appSecret) {
-  if (!appSecret || !header || !header.startsWith('sha256=')) return false;
-  const expected = crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex');
-  const given = header.slice('sha256='.length);
+  if (typeof appSecret !== 'string' || !appSecret || typeof header !== 'string' || !header.startsWith('sha256=')) return false;
+  const expected = Buffer.from(crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex'), 'utf8');
+  const given = Buffer.from(header.slice('sha256='.length), 'utf8');
   if (given.length !== expected.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+  return crypto.timingSafeEqual(given, expected);
 }
 
 const str = (v) => (typeof v === 'string' && v.length ? v : null);

@@ -24,10 +24,11 @@ const types = {
 };
 
 function send(res, status, file) {
-  const ext = path.extname(file);
+  const ext = path.extname(file).toLowerCase();
   res.writeHead(status, {
     'content-type': types[ext] || 'application/octet-stream',
     'cache-control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'x-content-type-options': 'nosniff',
   });
   fs.createReadStream(file).pipe(res);
 }
@@ -39,10 +40,22 @@ if (!fs.existsSync(path.join(dist, 'index.html'))) {
 
 http
   .createServer((req, res) => {
-    const url = new URL(req.url, 'http://localhost');
-    const clean = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
-    const target = path.join(dist, clean);
-    if (!target.startsWith(dist)) return send(res, 404, path.join(dist, '404.html'));
+    let url;
+    try {
+      url = new URL(req.url || '/', 'http://localhost');
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff' });
+      return res.end('Bad request');
+    }
+    let clean;
+    try {
+      clean = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+    } catch {
+      return send(res, 400, path.join(dist, '404.html'));
+    }
+    const target = path.resolve(dist, clean);
+    const rel = path.relative(dist, target);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) return send(res, 404, path.join(dist, '404.html'));
     if (fs.existsSync(target) && fs.statSync(target).isFile()) return send(res, 200, target);
     const index = path.join(target, 'index.html');
     if (fs.existsSync(index)) return send(res, 200, index);
