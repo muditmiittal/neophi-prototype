@@ -57,6 +57,31 @@ const readBody = (req, limit = 2_000_000) =>
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+const readJson = async (req, limit = 2_000_000) => {
+  const raw = await readBody(req, limit);
+  let parsed;
+  try {
+    parsed = JSON.parse(raw.toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'invalid JSON');
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new HttpError(400, 'JSON object required');
+  }
+  return parsed;
+};
+const safeEqual = (a, b) => {
+  if (typeof a !== 'string' || typeof b !== 'string' || !b) return false;
+  const ha = crypto.createHash('sha256').update(a).digest();
+  const hb = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(ha, hb);
+};
 /** A request counts as local only when it came over loopback with no proxy headers: a tunnel adds those. */
 function isLocal(req) {
   const ra = req.socket.remoteAddress || '';
@@ -92,7 +117,7 @@ function accessToken() {
       });
   }
   return new Promise((resolve, reject) => {
-    execFile('gcloud', ['auth', 'application-default', 'print-access-token'], { shell: true, timeout: 30_000 }, (err, stdout) => {
+    execFile('gcloud', ['auth', 'application-default', 'print-access-token'], { shell: process.platform === 'win32', timeout: 30_000 }, (err, stdout) => {
       const t = String(stdout || '').trim().split(/\r?\n/).pop() ?? '';
       if (err || t.length < 50) return reject(new Error('Could not get an access token: run `gcloud auth application-default login` once'));
       cachedToken = { value: t, at: Date.now() };
@@ -177,8 +202,10 @@ async function replyTo(senderId, text) {
 }
 
 function handleText(t) {
+  const now = Date.now();
+  for (const [sender, entry] of lastBySender) if (now - entry.at > NOTE_WINDOW_MS) lastBySender.delete(sender);
   const last = lastBySender.get(t.senderId);
-  if (!last || Date.now() - last.at > NOTE_WINDOW_MS) return false;
+  if (!last || now - last.at > NOTE_WINDOW_MS) return false;
   const item = inbox.find((i) => i.id === last.itemId);
   if (!item || inbox.some((i) => i.noteMid === t.mid || i.id === `${t.mid}:note`)) return false;
   if (!item.taken && !item.offered && !item.note) { item.note = t.text; item.noteMid = t.mid; }
@@ -227,8 +254,7 @@ async function handleCapture(c, body) {
 // ---------- relay: the public host holds the webhook, the laptop (which has Gemini) pulls the saves ----------
 function relayAuthorised(req) {
   const got = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (!RELAY_TOKEN || got.length !== RELAY_TOKEN.length) return false;
-  return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(RELAY_TOKEN));
+  return safeEqual(got, RELAY_TOKEN);
 }
 const readyItems = () => {
   pruneInbox();
@@ -267,17 +293,21 @@ async function relayPull() {
 }
 
 // ---------- static site ----------
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.jpg': 'image/jpeg', '.txt': 'text/plain; charset=utf-8' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.txt': 'text/plain; charset=utf-8' };
 function serveFile(res, status, file) {
-  res.writeHead(status, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' });
+  res.writeHead(status, { 'content-type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', 'cache-control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache', 'x-content-type-options': 'nosniff' });
   fs.createReadStream(file).pipe(res);
 }
+function isInsideDir(base, candidate) {
+  const rel = path.relative(base, candidate);
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
 function serveStatic(req, res, url) {
-  if (!fs.existsSync(path.join(DIST, 'index.html'))) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+  if (!fs.existsSync(path.join(DIST, 'index.html'))) { res.writeHead(404, { 'content-type': 'text/plain', 'x-content-type-options': 'nosniff' }); return res.end('Not found'); }
   let clean;
-  try { clean = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''); } catch { clean = ''; }
-  const target = path.join(DIST, clean);
-  if (!target.startsWith(DIST)) return serveFile(res, 404, path.join(DIST, '404.html'));
+  try { clean = path.normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, ''); } catch { return serveFile(res, 400, path.join(DIST, '404.html')); }
+  const target = path.resolve(DIST, clean);
+  if (!isInsideDir(DIST, target)) return serveFile(res, 404, path.join(DIST, '404.html'));
   if (fs.existsSync(target) && fs.statSync(target).isFile()) return serveFile(res, 200, target);
   const index = path.join(target, 'index.html');
   if (fs.existsSync(index)) return serveFile(res, 200, index);
@@ -290,12 +320,20 @@ const PUBLIC_API = new Set(['/api/health', '/webhooks/instagram']);
 
 export const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const local = isLocal(req);
-  const isApi = url.pathname.startsWith('/api/') || url.pathname === '/replay' || url.pathname.startsWith('/webhooks/');
+  let local = false;
   try {
+    let url;
+    try {
+      url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+    } catch {
+      return send(res, 400, { error: 'invalid request URL' });
+    }
+    local = isLocal(req);
+    const isApi = url.pathname.startsWith('/api/') || url.pathname === '/replay' || url.pathname.startsWith('/webhooks/');
     if (req.method === 'OPTIONS') {
-      res.writeHead(204, { 'access-control-allow-origin': ORIGINS.has(origin) ? origin : '', 'access-control-allow-methods': 'GET,POST', 'access-control-allow-headers': 'content-type' });
+      const headers = { 'access-control-allow-methods': 'GET,POST', 'access-control-allow-headers': 'content-type' };
+      if (origin && ORIGINS.has(origin)) { headers['access-control-allow-origin'] = origin; headers.vary = 'origin'; }
+      res.writeHead(204, headers);
       return res.end();
     }
     if (url.pathname.startsWith('/relay/')) {
@@ -303,9 +341,10 @@ export const server = http.createServer(async (req, res) => {
       if (url.pathname === '/relay/shapes' && req.method === 'GET') return send(res, 200, { shapes });
       if (url.pathname === '/relay/inbox' && req.method === 'GET') return send(res, 200, { items: readyItems() });
       if (url.pathname === '/relay/ack' && req.method === 'POST') {
-        const { ids } = JSON.parse((await readBody(req)).toString('utf8'));
+        const { ids } = await readJson(req);
+        const idSet = new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []);
         let n = 0;
-        for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the laptop holds it now
+        for (const i of inbox) if (idSet.has(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the laptop holds it now
         pruneInbox(); saveInbox();
         return send(res, 200, { acknowledged: n });
       }
@@ -313,6 +352,8 @@ export const server = http.createServer(async (req, res) => {
     }
     // Public (tunnel or Cloud Run) requests may read the site and use the webhook and health routes only. Gemini, the inbox and replay stay local.
     if (isApi && !local && process.env.NEOPHI_ALLOW_REMOTE_API !== '1' && !PUBLIC_API.has(url.pathname)) return send(res, 403, { error: 'not available on the public address' });
+    // Reject cross-origin browser requests to local API/replay routes to block CSRF from other origins.
+    if (isApi && local && !PUBLIC_API.has(url.pathname) && origin && !ORIGINS.has(origin)) return send(res, 403, { error: 'origin not allowed' });
 
     if (url.pathname === '/api/health') {
       const base = { ok: true, gemini: LIVE, provider: USE_VERTEX ? 'vertex' : KEY ? 'ai-studio-key' : 'none', analysisModel: ANALYSIS_MODEL, embeddingModel: EMBEDDING_MODEL };
@@ -320,7 +361,7 @@ export const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/analyse' && req.method === 'POST') {
       if (!LIVE) return send(res, 503, { error: 'Gemini is not configured on this server' }, origin);
-      const { input } = JSON.parse((await readBody(req, 9_000_000)).toString('utf8'));
+      const { input } = await readJson(req, 9_000_000);
       if (input?.dmMid || (typeof input?.url === 'string' && URL.canParse(input.url) &&
           /(^|\.)(instagram\.com|instagr\.am|facebook\.com|fb\.com|fb\.watch|fb\.me|fbsbx\.com)\.?$/i.test(new URL(input.url).hostname))) {
         return send(res, 422, { error: 'Meta posts are saved as links only' }, origin);
@@ -330,51 +371,59 @@ export const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/embed' && req.method === 'POST') {
       if (!LIVE) return send(res, 503, { error: 'Gemini is not configured on this server' }, origin);
-      const { text } = JSON.parse((await readBody(req)).toString('utf8'));
+      const { text } = await readJson(req);
       return send(res, 200, { vector: await embed(text ?? '') }, origin);
     }
     if (url.pathname === '/api/embed-batch' && req.method === 'POST') {
       if (!LIVE) return send(res, 503, { error: 'Gemini is not configured on this server' }, origin);
-      const { texts } = JSON.parse((await readBody(req, 1_000_000)).toString('utf8'));
+      const { texts } = await readJson(req, 1_000_000);
       if (!Array.isArray(texts) || texts.length > 24) return send(res, 400, { error: 'send up to 24 texts' }, origin);
       return send(res, 200, { vectors: await Promise.all(texts.map((t) => embed(t ?? ''))) }, origin);
     }
     if (url.pathname === '/api/shapes' && req.method === 'GET') return send(res, 200, { shapes }, origin);
     if (url.pathname === '/api/inbox' && req.method === 'GET') return send(res, 200, { items: readyItems() }, origin);
     if (url.pathname === '/api/inbox/ack' && req.method === 'POST') {
-      const { ids } = JSON.parse((await readBody(req)).toString('utf8'));
+      const { ids } = await readJson(req);
+      const idSet = new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : []);
       let n = 0;
-      for (const i of inbox) if (Array.isArray(ids) && ids.includes(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the app now holds the save: the server keeps no words of it
+      for (const i of inbox) if (idSet.has(i.id) && !i.taken) { i.taken = true; i.note = null; i.text = null; i.permalink = null; n++; } // the app now holds the save: the server keeps no words of it
       pruneInbox();
       saveInbox();
       return send(res, 200, { acknowledged: n }, origin);
     }
     if (url.pathname === '/webhooks/instagram' && req.method === 'GET') {
-      const ok = VERIFY_TOKEN && url.searchParams.get('hub.mode') === 'subscribe' && url.searchParams.get('hub.verify_token') === VERIFY_TOKEN;
-      res.writeHead(ok ? 200 : 403, { 'content-type': 'text/plain' });
+      const ok = Boolean(VERIFY_TOKEN) && url.searchParams.get('hub.mode') === 'subscribe' && safeEqual(url.searchParams.get('hub.verify_token'), VERIFY_TOKEN);
+      res.writeHead(ok ? 200 : 403, { 'content-type': 'text/plain; charset=utf-8', 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
       return res.end(ok ? url.searchParams.get('hub.challenge') ?? '' : 'forbidden');
     }
     if (url.pathname === '/webhooks/instagram' && req.method === 'POST') {
       stats.webhookPosts++;
       const raw = await readBody(req);
       if (!verifySignature(raw, req.headers['x-hub-signature-256'], APP_SECRET)) { stats.bad++; return send(res, 401, { error: 'bad signature' }); }
-      const body = JSON.parse(raw.toString('utf8'));
+      let body;
+      try {
+        body = JSON.parse(raw.toString('utf8'));
+      } catch {
+        return send(res, 400, { error: 'invalid JSON' });
+      }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { error: 'JSON object required' });
       const captures = parseInstagramWebhook(body);
       console.log(`webhook: ${captures.length} capture(s)`); // counts only: never log notes or urls
       const attached = new Set(captures.map((c) => c.noteMid));
-      for (const c of captures) void handleCapture(c, body); // answer Meta fast; fetching and replying continue in the background
+      for (const c of captures) void handleCapture(c, body).catch(() => {}); // answer Meta fast; fetching and replying continue in the background
       for (const t of extractTexts(body)) if (!attached.has(t.mid)) handleText(t);
       return send(res, 200, { received: captures.length });
     }
     if (url.pathname === '/replay' && req.method === 'POST') {
-      const body = JSON.parse((await readBody(req)).toString('utf8'));
+      const body = await readJson(req);
       return send(res, 200, { captures: parseInstagramWebhook(body) }, origin);
     }
     if (isApi) return send(res, 404, { error: 'not found' }, origin);
     if (req.method === 'GET' || req.method === 'HEAD') return serveStatic(req, res, url);
     return send(res, 405, { error: 'method not allowed' }, origin);
   } catch (e) {
-    return send(res, 500, { error: e instanceof Error ? e.message : 'error' }, origin);
+    if (e instanceof HttpError) return send(res, e.status, { error: e.message }, origin);
+    return send(res, 500, { error: local && e instanceof Error ? e.message : 'internal error' }, origin);
   }
 });
 

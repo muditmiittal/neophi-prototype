@@ -24,7 +24,7 @@ export async function download(name: string, text: string, type: string): Promis
 // Spreadsheet software can evaluate formula-like cells even when the CSV field is quoted.
 // Original values are also present verbatim inside each row's record_json.
 const csvCell = (value: string) => {
-  const safe = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value) ? `'${value}` : value;
+  const safe = /^[\s\uFEFF]*[=+@|\t\r\n-]/.test(value) ? `'${value}` : value;
   return `"${safe.replace(/"/g, '""')}"`;
 };
 

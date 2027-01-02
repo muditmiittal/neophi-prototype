@@ -35,7 +35,7 @@ self.addEventListener('notificationclick', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
-  if (/^\/(api|webhooks)(\/|$)/.test(new URL(req.url).pathname)) return;
+  if (/^\/(api|webhooks|relay)(\/|$)/.test(new URL(req.url).pathname)) return;
   event.respondWith(
     fetch(req)
       .then((res) => {
